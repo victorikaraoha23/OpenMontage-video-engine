@@ -1,5 +1,6 @@
 """Public API for the OpenMontage headless runtime."""
 
+from runtime.agent_backend import AgentBackendError, OpenAICompatibleAgentBackend
 from runtime.executor import (
     AgentBackend,
     AgentStageExecutor,
@@ -21,11 +22,13 @@ from runtime.service import HeadlessRuntime
 
 __all__ = [
     "AgentBackend",
+    "AgentBackendError",
     "AgentStageExecutor",
     "ExecutionPlan",
     "HeadlessRuntime",
     "JobRecord",
     "JobStatus",
+    "OpenAICompatibleAgentBackend",
     "ProductionRequest",
     "StageContext",
     "StageExecutionEngine",
