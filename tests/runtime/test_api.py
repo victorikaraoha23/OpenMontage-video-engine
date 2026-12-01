@@ -174,3 +174,18 @@ def test_cancel_unknown_job_returns_404(client):
         json={"note": "Stop"},
     )
     assert response.status_code == 404
+
+
+def test_submission_callback_runs_only_for_new_job(tmp_path):
+    runtime = HeadlessRuntime(store=JsonJobStore(tmp_path / "callback-jobs"))
+    submitted = []
+    app = create_app(runtime, api_key="x" * 40, on_job_submitted=submitted.append)
+    test_client = TestClient(app)
+
+    first = test_client.post("/v1/jobs", headers=headers(), json=request_body())
+    replay = test_client.post("/v1/jobs", headers=headers(), json=request_body())
+
+    assert first.status_code == 202
+    assert replay.status_code == 200
+    assert len(submitted) == 1
+    assert submitted[0].job_id == first.json()["job_id"]

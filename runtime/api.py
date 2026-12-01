@@ -93,6 +93,7 @@ def create_app(
     runtime: HeadlessRuntime | None = None,
     *,
     api_key: str | None = None,
+    on_job_submitted: Any | None = None,
 ) -> FastAPI:
     """Build the API with injected runtime dependencies.
 
@@ -213,7 +214,10 @@ def create_app(
             )
 
         try:
-            return runtime.submit(production_request)
+            created = runtime.submit(production_request)
+            if on_job_submitted is not None:
+                on_job_submitted(created)
+            return created
         except JobAlreadyExists:
             existing = runtime.get_job(expected_job_id)
             if existing.request.model_dump(mode="json") != production_request.model_dump(mode="json"):

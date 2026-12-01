@@ -1,0 +1,2 @@
+# Modal deployment SDK; kept separate from local/runtime dependencies.
+modal>=1.0.0
