@@ -1,5 +1,14 @@
-"""Headless execution runtime for OpenMontage."""
+"""Public API for the OpenMontage headless runtime."""
 
+from runtime.executor import (
+    AgentBackend,
+    AgentStageExecutor,
+    StageContext,
+    StageExecutionEngine,
+    StageExecutionError,
+    StageExecutor,
+    StageResult,
+)
 from runtime.models import (
     ExecutionPlan,
     JobRecord,
@@ -9,10 +18,20 @@ from runtime.models import (
     StageStatus,
 )
 from runtime.service import HeadlessRuntime
-from runtime.store import JobAlreadyExists, JobNotFound, JsonJobStore
 
 __all__ = [
-    "ExecutionPlan", "HeadlessRuntime", "JobAlreadyExists", "JobNotFound",
-    "JobRecord", "JobStatus", "JsonJobStore", "ProductionRequest",
-    "StagePlan", "StageStatus",
+    "AgentBackend",
+    "AgentStageExecutor",
+    "ExecutionPlan",
+    "HeadlessRuntime",
+    "JobRecord",
+    "JobStatus",
+    "ProductionRequest",
+    "StageContext",
+    "StageExecutionEngine",
+    "StageExecutionError",
+    "StageExecutor",
+    "StagePlan",
+    "StageResult",
+    "StageStatus",
 ]
