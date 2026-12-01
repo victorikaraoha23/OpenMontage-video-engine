@@ -95,7 +95,7 @@ def test_postgres_store_requires_explicit_dsn(monkeypatch):
         PostgresJobStore(dsn="")
 
 
-def test_postgres_create_writes_job_and_outbox_in_same_transaction():
+def test_postgres_create_writes_job_queue_and_webhook_in_same_transaction():
     connection = FakeConnection()
     store = PostgresJobStore(connection_factory=lambda: connection)
     record = make_record()
@@ -105,14 +105,13 @@ def test_postgres_create_writes_job_and_outbox_in_same_transaction():
     assert connection.committed is True
     assert len(connection.statements) == 3
     assert "INSERT INTO openmontage_jobs" in connection.statements[0][0]
-    assert "INSERT INTO openmontage_outbox" in connection.statements[1][0]
+    assert "INSERT INTO openmontage_job_queue" in connection.statements[1][0]
+    assert connection.statements[1][1] == (record.job_id,)
     assert "INSERT INTO openmontage_webhook_outbox" in connection.statements[2][0]
-    outbox_payload = json.loads(connection.statements[1][1][2])
-    assert outbox_payload == {"job_id": record.job_id}
 
 
-def test_postgres_create_rolls_back_job_when_outbox_insert_fails():
-    connection = FakeConnection(fail_on="INSERT INTO openmontage_outbox", fail_error=RuntimeError("db down"))
+def test_postgres_create_rolls_back_job_when_queue_insert_fails():
+    connection = FakeConnection(fail_on="INSERT INTO openmontage_job_queue", fail_error=RuntimeError("db down"))
     store = PostgresJobStore(connection_factory=lambda: connection)
 
     with pytest.raises(RuntimeError, match="db down"):
@@ -213,6 +212,7 @@ def test_postgres_initialize_runs_schema_statements():
     assert any("CREATE TABLE IF NOT EXISTS openmontage_jobs" in q for q, _ in connection.statements)
     assert any("CREATE TABLE IF NOT EXISTS openmontage_outbox" in q for q, _ in connection.statements)
     assert any("CREATE TABLE IF NOT EXISTS openmontage_webhook_outbox" in q for q, _ in connection.statements)
+    assert any("CREATE TABLE IF NOT EXISTS openmontage_job_queue" in q for q, _ in connection.statements)
 
 
 def test_postgres_webhook_claim_ack_retry_and_dead_letter():

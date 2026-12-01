@@ -106,10 +106,9 @@ class PostgresJobStore:
                          record.revision, record.created_at, record.updated_at, payload),
                     )
                     cursor.execute(
-                        """INSERT INTO openmontage_outbox
-                           (event_type, aggregate_id, payload)
-                           VALUES (%s, %s, %s::jsonb)""",
-                        ("job.queued", record.job_id, json.dumps({"job_id": record.job_id})),
+                        """INSERT INTO openmontage_job_queue (job_id, available_at)
+                           VALUES (%s, NOW())""",
+                        (record.job_id,),
                     )
                     self._insert_webhook_event(cursor, record, "job.queued")
         except Exception as exc:

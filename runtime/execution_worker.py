@@ -1,4 +1,4 @@
-"""Standalone production queue consumer for OpenMontage pipeline execution."""
+"""Standalone production PostgreSQL queue consumer for OpenMontage execution."""
 from __future__ import annotations
 
 import logging
@@ -7,8 +7,8 @@ import time
 
 from runtime.agent_backend import OpenAICompatibleAgentBackend
 from runtime.executor import AgentStageExecutor, StageExecutionEngine
+from runtime.postgres_queue import PostgresJobQueue
 from runtime.postgres_store import PostgresJobStore
-from runtime.queue import UpstashRedisQueue
 from runtime.service import HeadlessRuntime
 from runtime.worker import QueueWorker
 
@@ -16,15 +16,14 @@ logger = logging.getLogger("openmontage.execution_worker")
 
 
 def build_worker() -> QueueWorker:
-    """Wire the durable store, isolated Redis queue, agent, and stage engine."""
+    """Wire the durable Neon store, PostgreSQL queue, agent, and stage engine."""
     store = PostgresJobStore()
     runtime = HeadlessRuntime(store=store)
     backend = OpenAICompatibleAgentBackend()
     engine = StageExecutionEngine(runtime, AgentStageExecutor(backend))
-    queue = UpstashRedisQueue()
+    queue = PostgresJobQueue(store)
     return QueueWorker(
-        queue,
-        engine,
+        queue, engine,
         lease_seconds=int(os.environ.get("OPENMONTAGE_WORKER_LEASE_SECONDS", "120")),
         max_attempts=int(os.environ.get("OPENMONTAGE_WORKER_MAX_ATTEMPTS", "3")),
         retry_delay_seconds=int(os.environ.get("OPENMONTAGE_WORKER_RETRY_SECONDS", "30")),
@@ -47,7 +46,6 @@ def run_forever(*, poll_interval_seconds: float = 1.0) -> None:
             logger.info("Execution worker stopping")
             return
         except Exception as exc:
-            # Worker exceptions may contain third-party response details; log only type.
             logger.error("Execution worker iteration failed (%s)", type(exc).__name__)
             time.sleep(poll_interval_seconds)
 
@@ -57,8 +55,7 @@ def main() -> None:
         level=os.environ.get("OPENMONTAGE_LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    interval = float(os.environ.get("OPENMONTAGE_WORKER_POLL_SECONDS", "1"))
-    run_forever(poll_interval_seconds=interval)
+    run_forever(poll_interval_seconds=float(os.environ.get("OPENMONTAGE_WORKER_POLL_SECONDS", "1")))
 
 
 if __name__ == "__main__":

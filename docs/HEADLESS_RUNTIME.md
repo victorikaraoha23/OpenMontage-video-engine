@@ -18,7 +18,7 @@ and checkpoint governance remain the production source of truth.
 - Reuse of lib.checkpoint.init_project for canonical project workspaces.
 - Atomic JSON development persistence and a PostgreSQL production JobStore adapter.
 - Transactional outbox events written atomically with PostgreSQL job creation.
-- Leased outbox dispatch from PostgreSQL to the Upstash Redis queue.
+- Atomic PostgreSQL queue claims with worker leases, retries, and recovery.
 - Job lookup and listing.
 - Sequential stage orchestration through an injected StageExecutor adapter.
 - AgentStageExecutor skill loading and manifest-scoped tool exposure for a future model backend.
@@ -143,64 +143,40 @@ Remaining milestones:
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
 
-## Upstash queue and worker dispatch
+## PostgreSQL-backed job queue and workers
 
-`UpstashRedisQueue` is the Redis transport adapter for asynchronous job IDs.
-It uses the Upstash HTTPS REST API and the existing `requests` dependency; it
-does not require a Redis TCP connection or an additional Python package. Set
-these secrets in the worker environment (never commit them):
+PostgresJobQueue stores queue state in Neon/PostgreSQL; no Redis or separate
+queue service is required. Job payloads and execution history remain in
+openmontage_jobs, while openmontage_job_queue stores only job IDs, status,
+availability, attempt counts, lease expiry, and a per-claim fencing token.
 
-- `OPENMONTAGE_REDIS_REST_URL` — the dedicated Upstash Redis REST URL.
-- `OPENMONTAGE_REDIS_REST_TOKEN` — the matching REST token.
+PostgresJobStore.create(job) inserts the job record, its ready queue row,
+and the initial webhook event in one PostgreSQL transaction. A failed insert
+rolls the entire transaction back. Multiple workers claim jobs concurrently
+with FOR UPDATE SKIP LOCKED; leases are renewed by heartbeat. A stale worker
+cannot acknowledge, retry, or renew a newer worker's claim because every
+mutation is fenced by the claim's UUID token. Expired leases are recovered;
+exhausted attempts move to dead. Queue delivery is at-least-once, so stage
+checkpoints and tools must remain idempotent.
 
-The adapter uses a configurable key namespace (default `openmontage:jobs`)
-and sorted sets for ready, processing, and dead-letter jobs, a hash for
-attempt counts, and a permanent `known` set for job-ID deduplication. Keeping
-the deduplication marker after acknowledgement is important: a delayed
-outbox retry must not re-enqueue a job that a worker has already completed.
-Atomic Lua scripts provide idempotent enqueue, claim, lease renewal,
-acknowledgement, retry/dead-letter routing, and expired-lease recovery. Redis
-contains job IDs and queue metadata only; the job request,
-execution plan, stage state, and artifacts remain in the JobStore/project
-workspace. Do not point this adapter at another application's Redis database.
+Run the schema migrations before starting the API or worker processes:
 
-`QueueWorker.run_once()` recovers expired leases, claims one job, renews its
-lease in a background heartbeat while the stage engine is running, and then
-acknowledges terminal or approval-waiting jobs. Unexpected worker exceptions
-are retried with a delay; attempts at or above `max_attempts` are routed to the
-dead-letter sorted set. Pipeline execution failures recorded by the stage
-engine are terminal and are acknowledged; model inference retries remain the
-agent backend's responsibility. The queue is at-least-once: workers and tools
-must remain idempotent, and stage checkpoints are the recovery boundary.
+    from runtime import PostgresJobStore
+    store = PostgresJobStore()
+    store.initialize()
 
-Example wiring (the API/submitter enqueues the job ID after durable job
-creation):
+The execution worker is started with:
 
-    from runtime import (
-        HeadlessRuntime,
-        OpenAICompatibleAgentBackend,
-        AgentStageExecutor,
-        StageExecutionEngine,
-        UpstashRedisQueue,
-        QueueWorker,
-    )
+    python -m runtime.execution_worker
 
-    runtime = HeadlessRuntime()  # JSON store is local/single-process only
-    queue = UpstashRedisQueue()
-    engine = StageExecutionEngine(
-        runtime, AgentStageExecutor(OpenAICompatibleAgentBackend())
-    )
-    worker = QueueWorker(queue, engine)
-    # queue.enqueue(job.job_id) after the job has been durably created
-    worker.run_once()
+Run multiple copies of that process to add worker concurrency. The API writes
+to the same PostgreSQL queue transactionally; there is no intermediate queue
+dispatcher process and no Redis credentials or environment variables.
 
-This milestone supplies the queue adapter and worker consumer, but does not
-connect to a live Redis database. The existing JSON store remains
-development/single-process only; PostgreSQL persistence and a transactional
-outbox are required before multi-worker production deployment. The authenticated
-submit/status API is implemented below; signed n8n callbacks and full
-rendered-video E2E remain subsequent milestones.
-
+The legacy openmontage_outbox table and its store methods remain in the
+schema for compatibility with databases created by earlier runtime versions,
+but new job submissions no longer write dispatch events to it. The separate
+openmontage_webhook_outbox remains active for reliable n8n callbacks.
 
 ## PostgreSQL persistence and transactional outbox
 
@@ -217,47 +193,18 @@ Run the idempotent schema migration before starting API or worker processes:
     store = PostgresJobStore()
     store.initialize()
 
-The migration creates `openmontage_jobs` and `openmontage_outbox`. A call to
-`store.create(job)` inserts the complete versioned job record and its
-`job.queued` outbox event in the **same PostgreSQL transaction**. If either
-insert fails, both roll back. Job updates use optimistic revision checks so a
-stale worker cannot silently overwrite a newer persisted revision.
+The migrations create `openmontage_jobs`, `openmontage_job_queue`, and
+`openmontage_webhook_outbox`. A call to `store.create(job)` inserts the complete
+versioned job record, its ready queue row, and its `job.queued` webhook event
+in the **same PostgreSQL transaction**. If any insert fails, all roll back.
+Job updates use optimistic revision checks so a stale worker cannot silently
+overwrite a newer persisted revision.
 
-The outbox dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, a lease, and a
-per-claim lock token. It publishes the job ID to Redis and then marks the
-outbox event delivered. If the process crashes after Redis accepts the job
-but before PostgreSQL records delivery, the event is retried; the Redis
-permanent job-ID dedupe marker makes that replay safe. Delivery is therefore
-at-least-once across systems, with idempotent enqueue—not a claim of a
-cross-database exactly-once transaction.
-
-Example wiring:
-
-    from runtime import (
-        AgentStageExecutor, HeadlessRuntime, OpenAICompatibleAgentBackend,
-        OutboxDispatcher, PostgresJobStore, QueueWorker,
-        StageExecutionEngine, UpstashRedisQueue,
-    )
-
-    store = PostgresJobStore()
-    store.initialize()  # deployment/migration step; run once before serving
-    runtime = HeadlessRuntime(store=store)
-    queue = UpstashRedisQueue()
-    dispatcher = OutboxDispatcher(store, queue)
-    engine = StageExecutionEngine(
-        runtime, AgentStageExecutor(OpenAICompatibleAgentBackend())
-    )
-    worker = QueueWorker(queue, engine)
-
-    # API process: runtime.submit(request) creates job + outbox atomically.
-    # Dispatcher process: dispatcher.dispatch_once() publishes pending jobs.
-    # Worker process: worker.run_once() claims and executes a queued job.
-
-The dispatcher should run continuously (or on a short polling schedule) as a
-separate process. `JsonJobStore` remains available for local development only;
-use `PostgresJobStore` for shared API/dispatcher/worker deployments. Live Neon
-connectivity and real Redis dispatch are intentionally not exercised by the
-unit suite; configure credentials only in the deployment environment.
+The original openmontage_outbox dispatch mechanism is retained only for
+backward compatibility with earlier schema versions. New submissions use the
+PostgreSQL-backed queue described above, and no Redis service is required.
+JsonJobStore remains available for local development only; use
+PostgresJobStore for shared API/worker deployments.
 
 
 ## Per-job execution budgets and usage accounting
@@ -367,8 +314,8 @@ revisions do not create webhook traffic. Events include job ID, project ID,
 status, revision, current stage, stage statuses, result, usage totals, and
 error when present.
 
-The webhook outbox is separate from the Redis dispatch outbox. This prevents
-webhook delivery from interfering with worker queue delivery. Its leases use
+The webhook outbox is independent of queue state. This prevents webhook
+delivery from interfering with worker queue delivery. Its leases use
 PostgreSQL row locking and SKIP LOCKED, and acknowledgements/retries are
 guarded by a per-claim lock token. Event types are job.queued, job.started,
 job.progress, job.awaiting_approval, job.completed, job.failed, and
@@ -436,73 +383,66 @@ idempotently by the receiver. Do not disable TLS verification for this test.
 
 ## Production process entrypoints
 
-The runtime is operated as four independent long-running processes. Keep them
+The runtime is operated as three independent long-running processes. Keep them
 on a trusted private network; expose only the API through a TLS-terminating
 reverse proxy. Each process reads the same dedicated OpenMontage database and
 its own required credentials from the deployment secret manager.
 
 1. **API:** `uvicorn runtime.api:create_app --factory --host 0.0.0.0 --port 8000`
-2. **Queue dispatcher:** `python -m runtime.dispatcher_worker`
-3. **Execution worker:** `python -m runtime.execution_worker`
-4. **Webhook delivery:** `python -m runtime.webhook_worker`
+2. **Execution worker:** `python -m runtime.execution_worker`
+3. **Webhook delivery:** `python -m runtime.webhook_worker`
 
 Apply migrations as a separate release task before starting or upgrading any
 process:
 
     python -c "from runtime import PostgresJobStore; PostgresJobStore().initialize()"
 
-The API does not automatically run migrations. The dispatcher and execution
-worker also do not run DDL at startup; they fail visibly if the schema or
+The API does not automatically run migrations. The execution and webhook
+workers also do not run DDL at startup; they fail visibly if the schema or
 credentials are unavailable. This keeps schema changes explicit and avoids
 concurrent startup migrations when several worker replicas launch together.
 
 ### Process environment
 
-| Variable | API | Dispatcher | Execution worker | Webhook worker |
+| Variable | API | Execution worker | Webhook worker |
 | --- | --- | --- | --- | --- |
-| `OPENMONTAGE_DATABASE_URL` | required | required | required | required |
-| `OPENMONTAGE_API_KEY` | required | — | — | — |
-| `OPENMONTAGE_REDIS_REST_URL` | — | required | required | — |
-| `OPENMONTAGE_REDIS_REST_TOKEN` | — | required | required | — |
-| `OPENMONTAGE_AGENT_API_KEY` | approval execution only | — | required before model work | — |
-| `OPENMONTAGE_AGENT_MODEL` | approval execution only | — | required before model work | — |
-| `OPENMONTAGE_AGENT_BASE_URL` | optional | — | optional | — |
-| `OPENMONTAGE_WEBHOOK_URL` | — | — | — | required |
-| `OPENMONTAGE_WEBHOOK_SECRET` | — | — | — | required |
-| `OPENMONTAGE_DISPATCH_POLL_SECONDS` | — | optional | — | — |
-| `OPENMONTAGE_WORKER_POLL_SECONDS` | — | — | optional | — |
-| `OPENMONTAGE_WORKER_LEASE_SECONDS` | — | — | optional | — |
-| `OPENMONTAGE_WORKER_MAX_ATTEMPTS` | — | — | optional | — |
-| `OPENMONTAGE_WORKER_RETRY_SECONDS` | — | — | optional | — |
-| `OPENMONTAGE_WEBHOOK_POLL_SECONDS` | — | — | — | optional |
-| `OPENMONTAGE_LOG_LEVEL` | optional | optional | optional | optional |
+| `OPENMONTAGE_DATABASE_URL` | required | required | required |
+| `OPENMONTAGE_API_KEY` | required | — | — |
+| `OPENMONTAGE_AGENT_API_KEY` | approval execution only | required before model work | — |
+| `OPENMONTAGE_AGENT_MODEL` | approval execution only | required before model work | — |
+| `OPENMONTAGE_AGENT_BASE_URL` | optional | optional | — |
+| `OPENMONTAGE_WEBHOOK_URL` | — | — | required |
+| `OPENMONTAGE_WEBHOOK_SECRET` | — | — | required |
+| `OPENMONTAGE_WORKER_POLL_SECONDS` | — | optional | — |
+| `OPENMONTAGE_WORKER_LEASE_SECONDS` | — | optional | — |
+| `OPENMONTAGE_WORKER_MAX_ATTEMPTS` | — | optional | — |
+| `OPENMONTAGE_WORKER_RETRY_SECONDS` | — | optional | — |
+| `OPENMONTAGE_WEBHOOK_POLL_SECONDS` | — | — | optional |
+| `OPENMONTAGE_LOG_LEVEL` | optional | optional | optional |
 
 The execution worker can start without contacting the model provider, but a
 job that reaches an AI-backed stage will fail closed until its API key and
-model are configured. Keep the database DSN, Upstash REST token, model API key,
+model are configured. Keep the database DSN, model API key,
 API bearer key, and webhook signing secret in the host's secret manager; never
 put them in images, source control, n8n workflow exports, or logs.
 
 ### Release and startup order
 
-1. Provision the dedicated Neon database and a **separate** Upstash Redis
-   database for OpenMontage. Never reuse another application's Redis.
+1. Provision the dedicated Neon database for OpenMontage; no Redis service is required.
 2. Install the project runtime dependencies and configure secrets on the
    private service hosts.
 3. Run the migration command once as a release task and verify it exits zero.
-4. Start the queue dispatcher and execution worker; start the webhook worker
+4. Start one or more execution workers; start the webhook worker
    when an HTTPS n8n receiver and signing secret are configured.
 5. Start the API behind HTTPS and submit a low-risk test request only after
    provider credentials and a test pipeline are ready.
-6. Monitor process restarts, queue dead letters, PostgreSQL outbox backlog,
+6. Monitor process restarts, queue dead letters, PostgreSQL queue backlog,
    webhook retries/dead letters, and job terminal states.
 
-Run at least one dispatcher and one execution worker. Additional execution
-workers can be added horizontally; PostgreSQL optimistic revisions and Redis
-leases coordinate concurrent processing. The API's approval endpoint still
+Run at least one execution worker. Additional execution
+workers can be added horizontally; PostgreSQL optimistic revisions and token-fenced queue leases coordinate concurrent processing. The API's approval endpoint still
 resumes work synchronously in the API process, so do not expose human-review
 production workloads until approval is moved to a durable worker command.
 
-These entrypoints provide runnable process wiring, not a deployment. No cloud
-host, Upstash database, provider credential, webhook destination, or live
-video render is provisioned by this change.
+These entrypoints provide runnable process wiring, not a deployment. No cloud host, provider credential, webhook destination, or live video render
+is provisioned by this change.

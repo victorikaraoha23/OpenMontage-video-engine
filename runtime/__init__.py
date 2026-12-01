@@ -20,9 +20,8 @@ from runtime.models import (
     StageStatus,
     UsageTotals,
 )
-from runtime.outbox import DispatchReport, OutboxDispatcher
 from runtime.postgres_store import JobConcurrencyError, OutboxEvent, PostgresJobStore
-from runtime.queue import JobLease, JobQueue, QueueError, UpstashRedisQueue
+from runtime.postgres_queue import JobLease, JobQueue, PostgresJobQueue
 from runtime.service import HeadlessRuntime
 from runtime.worker import QueueWorker
 from runtime.webhooks import WebhookDispatcher, WebhookEvent, signature_for, verify_signature
@@ -31,7 +30,6 @@ __all__ = [
     "AgentBackend",
     "AgentBackendError",
     "AgentStageExecutor",
-    "DispatchReport",
     "ExecutionBudget",
     "ExecutionPlan",
     "HeadlessRuntime",
@@ -41,11 +39,10 @@ __all__ = [
     "JobRecord",
     "JobStatus",
     "OpenAICompatibleAgentBackend",
-    "OutboxDispatcher",
     "OutboxEvent",
     "PostgresJobStore",
     "ProductionRequest",
-    "QueueError",
+    "PostgresJobQueue",
     "QueueWorker",
     "StageContext",
     "StageExecutionEngine",
@@ -55,7 +52,6 @@ __all__ = [
     "StageResult",
     "StageStatus",
     "UsageTotals",
-    "UpstashRedisQueue",
     "WebhookDispatcher",
     "WebhookEvent",
     "signature_for",
