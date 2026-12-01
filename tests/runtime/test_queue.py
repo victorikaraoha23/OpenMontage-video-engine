@@ -94,3 +94,17 @@ def test_upstash_queue_rejects_insecure_http_url():
         assert "HTTPS" in str(exc)
     else:
         raise AssertionError("insecure HTTP URLs must be rejected")
+
+
+def test_enqueue_uses_permanent_known_job_deduplication_marker():
+    session = FakeSession([1, 0])
+    queue = UpstashRedisQueue(
+        url="https://redis.example.com", token="secret", namespace="om:test", session=session
+    )
+    assert queue.enqueue("job_once", available_at=10) is True
+    assert queue.enqueue("job_once", available_at=10) is False
+    command = session.calls[0][1]["json"]
+    assert "om:test:known" in command
+    script = command[1]
+    assert "SISMEMBER" in script
+    assert "SADD" in script

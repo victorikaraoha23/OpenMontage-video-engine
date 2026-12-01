@@ -42,10 +42,8 @@ class UpstashRedisQueue:
     """
 
     _ENQUEUE = """
-    if redis.call('ZSCORE', KEYS[1], ARGV[1]) or
-       redis.call('ZSCORE', KEYS[2], ARGV[1]) or
-       redis.call('ZSCORE', KEYS[3], ARGV[1]) then return 0 end
-    redis.call('HDEL', KEYS[4], ARGV[1])
+    if redis.call('SISMEMBER', KEYS[5], ARGV[1]) == 1 then return 0 end
+    redis.call('SADD', KEYS[5], ARGV[1])
     return redis.call('ZADD', KEYS[1], 'NX', ARGV[2], ARGV[1])
     """
     _CLAIM = """
@@ -114,6 +112,7 @@ class UpstashRedisQueue:
             "processing": f"{namespace}:processing",
             "attempts": f"{namespace}:attempts",
             "dead": f"{namespace}:dead",
+            "known": f"{namespace}:known",
         }
         self.timeout_seconds = timeout_seconds
         self.session = session or requests.Session()
@@ -142,7 +141,7 @@ class UpstashRedisQueue:
         score = available_at if available_at is not None else time.time()
         result = self._eval(
             self._ENQUEUE,
-            [self.keys["ready"], self.keys["processing"], self.keys["dead"], self.keys["attempts"]],
+            [self.keys["ready"], self.keys["processing"], self.keys["dead"], self.keys["attempts"], self.keys["known"]],
             [job_id, score],
         )
         return bool(int(result or 0))

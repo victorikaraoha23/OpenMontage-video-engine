@@ -16,7 +16,9 @@ and checkpoint governance remain the production source of truth.
 - Safe job and project identifiers (path separators are rejected).
 - Translation of existing YAML pipeline manifests into typed execution plans.
 - Reuse of lib.checkpoint.init_project for canonical project workspaces.
-- Atomic JSON job persistence behind a replaceable JobStore protocol.
+- Atomic JSON development persistence and a PostgreSQL production JobStore adapter.
+- Transactional outbox events written atomically with PostgreSQL job creation.
+- Leased outbox dispatch from PostgreSQL to the Upstash Redis queue.
 - Job lookup and listing.
 - Sequential stage orchestration through an injected StageExecutor adapter.
 - AgentStageExecutor skill loading and manifest-scoped tool exposure for a future model backend.
@@ -136,12 +138,10 @@ multiple distributed workers.
 Next milestones:
 
 1. Add per-job model/cost budgets and provider-specific capability negotiation.
-2. Add PostgreSQL persistence, Redis dispatch, worker leases/heartbeats,
-   and safe cancellation.
-3. Expose authenticated, versioned HTTP endpoints for submit, status, approval,
+2. Expose authenticated, versioned HTTP endpoints for submit, status, approval,
    and cancellation.
-4. Add signed progress/completion webhooks for n8n.
-5. Add end-to-end pipeline tests that produce and render a real short video.
+3. Add signed progress/completion webhooks for n8n.
+4. Add end-to-end pipeline tests that produce and render a real short video.
 
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
@@ -157,10 +157,13 @@ these secrets in the worker environment (never commit them):
 - `OPENMONTAGE_REDIS_REST_TOKEN` — the matching REST token.
 
 The adapter uses a configurable key namespace (default `openmontage:jobs`)
-and sorted sets for ready, processing, and dead-letter jobs, plus a hash for
-attempt counts. Atomic Lua scripts provide idempotent enqueue, claim, lease
-renewal, acknowledgement, retry/dead-letter routing, and expired-lease
-recovery. Redis contains job IDs and queue metadata only; the job request,
+and sorted sets for ready, processing, and dead-letter jobs, a hash for
+attempt counts, and a permanent `known` set for job-ID deduplication. Keeping
+the deduplication marker after acknowledgement is important: a delayed
+outbox retry must not re-enqueue a job that a worker has already completed.
+Atomic Lua scripts provide idempotent enqueue, claim, lease renewal,
+acknowledgement, retry/dead-letter routing, and expired-lease recovery. Redis
+contains job IDs and queue metadata only; the job request,
 execution plan, stage state, and artifacts remain in the JobStore/project
 workspace. Do not point this adapter at another application's Redis database.
 
@@ -200,3 +203,61 @@ job store. The existing JSON store remains development/single-process only;
 PostgreSQL persistence and a transactional outbox are required before
 multi-worker production deployment. The submit API, authentication, signed
 n8n callbacks, and full rendered-video E2E remain subsequent milestones.
+
+
+## PostgreSQL persistence and transactional outbox
+
+`PostgresJobStore` is the production multi-process JobStore adapter. Configure
+`OPENMONTAGE_DATABASE_URL` with a dedicated PostgreSQL connection string (for
+example, a dedicated Neon database/branch for this application). The driver is
+`psycopg` 3 and is declared in `requirements.txt`. Never reuse the database or
+credentials of another project.
+
+Run the idempotent schema migration before starting API or worker processes:
+
+    from runtime import PostgresJobStore
+
+    store = PostgresJobStore()
+    store.initialize()
+
+The migration creates `openmontage_jobs` and `openmontage_outbox`. A call to
+`store.create(job)` inserts the complete versioned job record and its
+`job.queued` outbox event in the **same PostgreSQL transaction**. If either
+insert fails, both roll back. Job updates use optimistic revision checks so a
+stale worker cannot silently overwrite a newer persisted revision.
+
+The outbox dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, a lease, and a
+per-claim lock token. It publishes the job ID to Redis and then marks the
+outbox event delivered. If the process crashes after Redis accepts the job
+but before PostgreSQL records delivery, the event is retried; the Redis
+permanent job-ID dedupe marker makes that replay safe. Delivery is therefore
+at-least-once across systems, with idempotent enqueue—not a claim of a
+cross-database exactly-once transaction.
+
+Example wiring:
+
+    from runtime import (
+        AgentStageExecutor, HeadlessRuntime, OpenAICompatibleAgentBackend,
+        OutboxDispatcher, PostgresJobStore, QueueWorker,
+        StageExecutionEngine, UpstashRedisQueue,
+    )
+
+    store = PostgresJobStore()
+    store.initialize()  # deployment/migration step; run once before serving
+    runtime = HeadlessRuntime(store=store)
+    queue = UpstashRedisQueue()
+    dispatcher = OutboxDispatcher(store, queue)
+    engine = StageExecutionEngine(
+        runtime, AgentStageExecutor(OpenAICompatibleAgentBackend())
+    )
+    worker = QueueWorker(queue, engine)
+
+    # API process: runtime.submit(request) creates job + outbox atomically.
+    # Dispatcher process: dispatcher.dispatch_once() publishes pending jobs.
+    # Worker process: worker.run_once() claims and executes a queued job.
+
+The dispatcher should run continuously (or on a short polling schedule) as a
+separate process. `JsonJobStore` remains available for local development only;
+use `PostgresJobStore` for shared API/dispatcher/worker deployments. Live Neon
+connectivity and real Redis dispatch are intentionally not exercised by the
+unit suite; configure credentials only in the deployment environment.

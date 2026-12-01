@@ -18,6 +18,8 @@ from runtime.models import (
     StagePlan,
     StageStatus,
 )
+from runtime.outbox import DispatchReport, OutboxDispatcher
+from runtime.postgres_store import JobConcurrencyError, OutboxEvent, PostgresJobStore
 from runtime.queue import JobLease, JobQueue, QueueError, UpstashRedisQueue
 from runtime.service import HeadlessRuntime
 from runtime.worker import QueueWorker
@@ -26,13 +28,18 @@ __all__ = [
     "AgentBackend",
     "AgentBackendError",
     "AgentStageExecutor",
+    "DispatchReport",
     "ExecutionPlan",
     "HeadlessRuntime",
+    "JobConcurrencyError",
     "JobLease",
     "JobQueue",
     "JobRecord",
     "JobStatus",
     "OpenAICompatibleAgentBackend",
+    "OutboxDispatcher",
+    "OutboxEvent",
+    "PostgresJobStore",
     "ProductionRequest",
     "QueueError",
     "QueueWorker",
