@@ -1,99 +1,279 @@
-{­r‡^Ò‹­¦ëHˆˆ‘[™]ËY[™THOˆ]Y]YHOˆÝYÙ\ÈOˆ\›Ý˜[OˆÛÛ\][ÛˆÙXšÛÚÈ\Ý‚‚[›ÝšY\œÈ[™™]ÛÜšÈ[]™\žH\™H]\›Z[š\ÝXÈ˜ZÙ\Ëˆ\È™\šYšY\ÈBœ›ÙXÝ[ÛˆÜ˜Ú\Ý˜][ÛˆÛÛ˜XÝÚ]Ý]^\›˜[THØ[ÈÜˆYYXHÜ[™‚ˆˆˆ‚™œ›ÛH×Ù]\™W×È[\Ü[››Ý][ÛœÂ‚š[\ÜœÛÛ‚™œ›ÛH]][YH[\Ü]][YK[Y^›Û™B™œ›ÛH]Xˆ[\Ü]™œ›ÛH\\È[\ÜÚ[\S˜[Y\ÜXÙB‚™œ›ÛH˜\Ý\K\ÝÛY[[\Ü\ÝÛY[‚™œ›ÛH[[YH[\ÜÙ\šXÙH\È[[YWÜÙ\šXÙB™œ›ÛH[[YK˜\H[\ÜÜ™X]WØ\™œ›ÛH[[YK™^XÝ]Üˆ[\ÜÝYÙQ^XÝ][Û‘[™Ú[™KÝYÙT™\Ý[™œ›ÛH[[YK›[Ù[È[\Ü›Ø”Ý]\Â™œ›ÛH[[YKœÜÝÜ™\×Ü]Y]YH[\Ü›Ø“X\ÙB™œ›ÛH[[YKœÙ\šXÙH[\ÜXY\ÜÔ[[YB™œ›ÛH[[YKœÝÜ™H[\ÜœÛÛ’›Ø”ÝÜ™B™œ›ÛH[[YKÙXšÛÚÜÈ[\ÜÙXšÛÚÑ\Ü]Ú\‹™\šYžWÜÚYÛ˜]\™B™œ›ÛH[[YKÛÜšÙ\ˆ[\Ü]Y]YUÛÜšÙ\‚‚TWÒÑVHH™Hˆ
-ˆ•ÑP’ÓÒ×ÔÑPÔ‘UHÈˆ
-ˆ‚‚™YˆÜ™\ÙX\˜ÚØœšYYŠ
-HOˆXÝ‚ˆ™]\›ˆÂˆ™\œÚ[ÛˆŽˆŒKŒ‹ˆÜXÈŽˆH]\›Z[š\ÝXÈ\ÝÜXÈ‹ˆœ™\ÙX\˜ÚÙ]HŽˆŒŒ‹LL‹LH‹ˆ›[™ØØ\HŽˆÂˆ™^\Ý[™×ØÛÛ[ŽˆÂˆÈ]HŽˆˆ‘^\Ý[™È][HÚ_H‹œÛÝ\˜ÙHŽˆ\Ý‹˜[™ÛHŽˆ›Ý™\šY]È‹Ú]Ú]ØÛÝ™\œÈŽˆH\ÝÝ[[X\žHŸBˆ›ÜˆH[ˆ˜[™ÙJÊBˆKˆœØ]\˜]YØ[™Û\ÈŽˆÈ™Ù[™\šXÈÝ™\šY]È—Kˆ[™\œÙ\™YÙØ\ÈŽˆÈœ˜XÝXØ[[\[Y[][Ûˆ]Z[È—KˆKˆ™]WÜÚ[ÈŽˆÂˆÈ˜ÛZ[HŽˆˆ•\ÝÛZ[HÚ_H‹œÛÝ\˜ÙWÝ\›ŽˆˆšÎ‹ËÙ^[\K˜ÛÛKÜÛÝ\˜ÙK^Ú_H‹˜Ü™YXš[]HŽˆœÙXÛÛ™\žWÜÛÝ\˜ÙHŸBˆ›ÜˆH[ˆ˜[™ÙJÊBˆKˆ˜]YY[˜ÙWÚ[œÚYÚÈŽˆÂˆ˜ÛÛ[[Û—Ü]Y\Ý[ÛœÈŽˆÈ•Ú]\È]È‹’ÝÈÙ\È]ÛÜšÏÈ‹•Ú[ˆÚÝ[]™H\ÙYÈ—Kˆ›Z\ØÛÛ˜Ù\[ÛœÈŽˆ×KˆšÛ›ÝÛYÙWÛ]™[Žˆ™YÚ[›™\ˆ‹ˆKˆ˜[™Û\×Ù\ØÛÝ™\™YŽˆÂˆÈ›˜[YHŽˆˆ•\Ý[™ÛHÚ_H‹šÛÚÈŽˆHÛÛ˜Ü™]H\ÝÛÚÈ‹\HŽˆ™]™\™Ü™Y[ˆ‹ÚWÛ›ÝÈŽˆ•\ÙY[›Üˆ]\›Z[š\ÝXÈ\Ý[™ÈŸBˆ›ÜˆH[ˆ˜[™ÙJÊBˆKˆœÛÝ\˜Ù\ÈŽˆÂˆÈ\›ŽˆˆšÎ‹ËÙ^[\K˜ÛÛKÞÚ_H‹]HŽˆˆ”ÛÝ\˜ÙHÚ_H‹\ÙYÙ›ÜˆŽˆ\Ýš^\™HŸBˆ›ÜˆH[ˆ˜[™ÙJJBˆKˆB‚‚™YˆÜØÜš\
+"""End-to-end API -> queue -> stages -> approval -> completion webhook test.
 
-HOˆXÝ‚ˆ™]\›ˆÂˆ™\œÚ[ÛˆŽˆŒKŒ‹ˆ]HŽˆH]\›Z[š\ÝXÈÚÜ\Ý‹ˆÝ[Ù\˜][Û—ÜÙXÛÛ™ÈŽˆKˆœÙXÝ[ÛœÈŽˆÂˆÈšYŽˆš[›È‹^Žˆ•\È\ÈH]\›Z[š\ÝXÈ[[YH\Ýˆ‹œÝ\ÜÙXÛÛ™ÈŽˆ™[™ÜÙXÛÛ™ÈŽˆ_BˆKˆB‚‚˜Û\ÜÈ]\›Z[š\ÝXÔÝYÙQ^XÝ]ÜŽ‚ˆYˆ×Ú[š]×ÊÙ[ŠN‚ˆÙ[‹˜Ø[Îˆ\ÝÜÝ—HH×B‚ˆYˆ^XÝ]JÙ[‹ÛÛ^
-N‚ˆÙ[‹˜Ø[Ë˜\[™
-ÛÛ^œÝYÙK›˜[YJBˆYˆÛÛ^œÝYÙK›˜[YHOHœ™\ÙX\˜ÚŽ‚ˆ™]\›ˆÝYÙT™\Ý[
-Èœ™\ÙX\˜ÚØœšYYˆŽˆÜ™\ÙX\˜ÚØœšYYŠ
-_K”™\ÙX\˜Úš^\™HÙ[™\˜]YŠBˆYˆÛÛ^œÝYÙK›˜[YHOHœØÜš\Ž‚ˆ\ÜÙ\œ™\ÙX\˜ÚØœšYYˆˆ[ˆÛÛ^œš[Ü—Ø\Y˜XÝÂˆ™]\›ˆÝYÙT™\Ý[
-ÈœØÜš\ŽˆÜØÜš\
+All providers and network delivery are deterministic fakes. This verifies the
+production orchestration contract without external API calls or media spend.
+"""
+from __future__ import annotations
 
-_K”ØÜš\š^\™HÙ[™\˜]YŠBˆ˜Z\ÙH\ÜÙ\[Û‘\œ›ÜŠˆ•[™^XÝYÝYÙNˆØÛÛ^œÝYÙK›˜[Y_HŠB‚‚˜Û\ÜÈØØ[]Y]YN‚ˆˆˆ”ÛX[]\›Z[š\ÝXÈ]Y]YH[\[Y[[™ÈHÛÜšÙ\‰ÜÈX\ÙHÛÛ˜XÝˆˆˆ‚ˆYˆ×Ú[š]×ÊÙ[ŠN‚ˆÙ[‹œ™XYNˆ\ÝÜÝ—HH×BˆÙ[‹˜Ý\œ™[ˆ›Ø“X\ÙH›Û™HH›Û™BˆÙ[‹˜ÛÝ[\ˆH‚ˆYˆ[œ]Y]YJÙ[‹›Ø—ÚYˆÝŠN‚ˆÙ[‹œ™XYK˜\[™
-›Ø—ÚY
-B‚ˆYˆ™XÛZ[WÙ^\™Y
-Ù[‹
-ŠšÝØ\™ÜÊN‚ˆ™]\›ˆ×B‚ˆYˆÛZ[JÙ[‹
-‹›ÝÎˆ›Ø]X\ÙWÜÙXÛÛ™Îˆ[
-N‚ˆYˆÙ[‹˜Ý\œ™[\È›Ý›Û™HÜˆ›ÝÙ[‹œ™XYN‚ˆ™]\›ˆ›Û™BˆÙ[‹˜ÛÝ[\ˆ
-ÏHBˆ›Ø—ÚYHÙ[‹œ™XYKœÜ
-
-BˆÙ[‹˜Ý\œ™[H›Ø“X\ÙJ›Ø—ÚYK›ÝÈ
-ÈX\ÙWÜÙXÛÛ™Ëˆ›X\ÙK^ÜÙ[‹˜ÛÝ[\ŸHŠBˆ™]\›ˆÙ[‹˜Ý\œ™[‚ˆYˆX\™X]
-Ù[‹X\ÙK
-ŠšÝØ\™ÜÊN‚ˆ™]\›ˆÙ[‹˜Ý\œ™[OHX\ÙB‚ˆYˆXÚÛ›ÝÛYÙJÙ[‹X\ÙJN‚ˆYˆÙ[‹˜Ý\œ™[OHX\ÙN‚ˆ™]\›ˆ˜[ÙBˆÙ[‹˜Ý\œ™[H›Û™Bˆ™]\›ˆYB‚ˆYˆ™]žJÙ[‹X\ÙK
-ŠšÝØ\™ÜÊN‚ˆYˆÙ[‹˜Ý\œ™[OHX\ÙN‚ˆ™]\›ˆ˜[ÙBˆÙ[‹˜Ý\œ™[H›Û™BˆÙ[‹œ™XYK˜\[™
-X\ÙKš›Ø—ÚY
-Bˆ™]\›ˆYB‚‚˜Û\ÜÈÙXšÛÚÐØ\\™TÝÜ™N‚ˆYˆ×Ú[š]×ÊÙ[ŠN‚ˆÙ[‹™]™[ÈH×BˆÙ[‹™[]™\™YH×BˆÙ[‹œ™]šYYH×BˆÙ[‹™XYH×B‚ˆYˆ[œ]Y]YWØÛÛ\]Y
-Ù[‹›ØŠN‚ˆ]™[ÚYH™]Hˆ
-È›Ø‹š›Ø—ÚYˆÙ[‹™]™[Ë˜\[™
-Ú[\S˜[Y\ÜXÙJˆ]™[ÚYY]™[ÚYˆ›Ø—ÚYZ›Ø‹š›Ø—ÚYˆ]™[Ý\OHš›Ø‹˜ÛÛ\]Y‹ˆ^[ØY^ÂˆšYŽˆ]™[ÚYˆ\HŽˆš›Ø‹˜ÛÛ\]Y‹ˆ˜Ü™X]YØ]Žˆ]][YK››ÝÊ[Y^›Û™K]ÊKš\ÛÙ›Ü›X]
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
 
-Kˆ™]HŽˆÂˆš›Ø—ÚYŽˆ›Ø‹š›Ø—ÚYˆœ›Ú™XÝÚYŽˆ›Ø‹œ›Ú™XÝÚYˆœÝ]\ÈŽˆ›Ø‹œÝ]\Ë˜[YKˆœ™\Ý[Žˆ›Ø‹œ™\Ý[ˆKˆKˆ][\ÏLKˆØÚ×ÝÚÙ[H\Ý[ØÚÈ‹ˆ
-JB‚ˆYˆÛZ[WÝÙXšÛÚ×Ù]™[ÊÙ[‹
-ŠšÝØ\™ÜÊN‚ˆÛZ[YYÙ[‹™]™[ÈHÙ[‹™]™[Ë×Bˆ™]\›ˆÛZ[YY‚ˆYˆX\š×ÝÙXšÛÚ×Ù[]™\™Y
-Ù[‹]™[
-N‚ˆÙ[‹™[]™\™Y˜\[™
-]™[
-Bˆ™]\›ˆYB‚ˆYˆ™]žWÝÙXšÛÚÊÙ[‹]™[
-ŠšÝØ\™ÜÊN‚ˆÙ[‹œ™]šYY˜\[™
-]™[
-Bˆ™]\›ˆYB‚ˆYˆXYÛ]\—ÝÙXšÛÚÊÙ[‹]™[
-ŠšÝØ\™ÜÊN‚ˆÙ[‹™XY˜\[™
-]™[
-Bˆ™]\›ˆYB‚‚˜Û\ÜÈ˜ZÙUÙXšÛÚÔ™\ÜÛœÙN‚ˆÝ]\×ØÛÙHHŒ‚‚˜Û\ÜÈØ\\š[™ÒÙ\ÜÚ[ÛŽ‚ˆYˆ×Ú[š]×ÊÙ[ŠN‚ˆÙ[‹˜Ø[ÈH×B‚ˆYˆÜÝ
-Ù[‹
-˜\™ÜË
-ŠšÝØ\™ÜÊN‚ˆÙ[‹˜Ø[Ë˜\[™
+from fastapi.testclient import TestClient
 
-\™ÜËÝØ\™ÜÊJBˆ™]\›ˆ˜ZÙUÙXšÛÚÔ™\ÜÛœÙJ
-B‚‚™Yˆ\ÝØ\WÝ×ÝÛÜšÙ\—Ø\›Ý˜[ØÛÛ\][Û—Ø[™ÜÚYÛ™YÝÙXšÛÚÊ\Ü][ÛšÙ^\]Ú
-N‚ˆ›Ú™XÝ×Ü›ÛÝH\Ü]Èœ›Ú™XÝÈ‚‚ˆYˆ[š]Ý\ÝÜ›Ú™XÝ
-›Ú™XÝÚY
-ŠšÝØ\™ÜÊN‚ˆ›Ú™XÝÙ\ˆH›Ú™XÝ×Ü›ÛÝÈ›Ú™XÝÚYˆ›ÜˆÝX™\ˆ[ˆ
-˜\Y˜XÝÈ‹˜\ÜÙ]ËÚ[XYÙ\È‹˜\ÜÙ]ËÝšY[È‹˜\ÜÙ]ËØ]Y[È‹˜\ÜÙ]ËÛ]\ÚXÈ‹œ™[™\œÈŠN‚ˆ
-›Ú™XÝÙ\ˆÈÝX™\ŠK›ZÙ\Š\™[ÏUYK^\ÝÛÚÏUYJBˆ
-›Ú™XÝÙ\ˆÈœ›Ú™XÝšœÛÛˆŠKÜš]WÝ^
-œÛÛ‹™[\ÊÈœ›Ú™XÝÚYŽˆ›Ú™XÝÚYJK[˜ÛÙ[™ÏH]‹NŠBˆ™]\›ˆ›Ú™XÝÙ\‚‚ˆ[ÛšÙ^\]ÚœÙ]]Š[[YWÜÙ\šXÙKš[š]Ü›Ú™XÝ‹[š]Ý\ÝÜ›Ú™XÝ
-BˆÝÜ™HHœÛÛ’›Ø”ÝÜ™J\Ü]Èœ[[YHŠBˆ[[YHHXY\ÜÔ[[YJÝÜ™O\ÝÜ™JBˆÛY[H\ÝÛY[
-Ü™X]WØ\
-[[YK\WÚÙ^OPTWÒÑVJJBˆ™\]Y\ÝHÂˆœ›Ú™XÝÚYŽˆ™L™K\›Ú™XÝ‹ˆœ\[[™WÝ\HŽˆ™œ˜[Y]ÛÜšË\Û[ÚÙH‹ˆ]HŽˆ‘[™]ËY[™[[YH\Ý‹ˆš[œ]ŽˆÈÜXÈŽˆ‘]\›Z[š\ÝXÈ\Ý[™ÈŸKˆ˜\›Ý˜[Û[ÙHŽˆ˜]]ÛX]XÈ‹ˆBˆ]]HÈ]]Üš^˜][ÛˆŽˆˆ™X\™\ˆÐTWÒÑV_H‹’Y[\Ý[˜ÞKRÙ^HŽˆ™L™K\[‹LHŸB‚ˆÝX›Z]YHÛY[œÜÝ
-‹ÝŒKÚ›ØœÈ‹XY\œÏX]]œÛÛ\™\]Y\Ý
-Bˆ\ÜÙ\ÝX›Z]YœÝ]\×ØÛÙHOHŒ‚ˆ›Ø—ÚYHÝX›Z]YšœÛÛŠ
-VÈš›Ø—ÚY—Bˆ\ÜÙ\ÛY[™Ù]
-ˆ‹ÝŒKÚ›ØœËÞÚ›Ø—ÚYH‹XY\œÏX]]
-KšœÛÛŠ
-VÈœÝ]\È—HOHœ]Y]YY‚‚ˆÝYÙWÙ^XÝ]ÜˆH]\›Z[š\ÝXÔÝYÙQ^XÝ]ÜŠ
-Bˆ[™Ú[™HHÝYÙQ^XÝ][Û‘[™Ú[™J[[YKÝYÙWÙ^XÝ]Ü‹›Ú™XÝ×Ù\\›Ú™XÝ×Ü›ÛÝ
-Bˆ]Y]YHHØØ[]Y]YJ
-BˆÛÜšÙ\ˆH]Y]YUÛÜšÙ\Š]Y]YK[™Ú[™KX\ÙWÜÙXÛÛ™ÏLÌ™]žWÙ[^WÜÙXÛÛ™ÏL
-B‚ˆÈš\œÝÝYÙH^XÝ]\È[™ÛÜœ™XÝH\šÜÈ]]ÈX[šY™\Ý\›Ý˜[Ø]K‚ˆ]Y]YK™[œ]Y]YJ›Ø—ÚY
-Bˆ\ÜÙ\ÛÜšÙ\‹œ[—ÛÛ˜ÙJ
-HOH›Ø—ÚYˆ›ØˆH[[YK™Ù]Ú›ØŠ›Ø—ÚY
-Bˆ\ÜÙ\›Ø‹œÝ]\ÈOH›Ø”Ý]\ËUÐRUS‘×ÐT“ÕSˆ\ÜÙ\›Ø‹˜Ý\œ™[ÜÝYÙHOHœ™\ÙX\˜Ú‚ˆ\ÜÙ\ÝYÙWÙ^XÝ]Ü‹˜Ø[ÈOHÈœ™\ÙX\˜Ú—B‚ˆÈ\›Ý˜[\È\œÚ\ÝY›ÝYÚHTK[ˆÛÛœÝ[YYžHHÛÜšÙ\‹‚ˆ\›Ý™YHÛY[œÜÝ
-ˆˆ‹ÝŒKÚ›ØœËÞÚ›Ø—ÚYKØ\›Ý˜[‹XY\œÏX]]ˆœÛÛ^È˜\›Ý™YŽˆYK››ÝHŽˆ”™\ÙX\˜Ú\›Ý™YŸKˆ
-Bˆ\ÜÙ\\›Ý™YœÝ]\×ØÛÙHOHŒ‚ˆ]Y]YK™[œ]Y]YJ›Ø—ÚY
-BˆÛÜšÙ\‹œ[—ÛÛ˜ÙJ
-Bˆ›ØˆH[[YK™Ù]Ú›ØŠ›Ø—ÚY
-Bˆ\ÜÙ\›Ø‹œÝ]\ÈOH›Ø”Ý]\ËUÐRUS‘×ÐT“ÕSˆ\ÜÙ\›Ø‹˜Ý\œ™[ÜÝYÙHOHœØÜš\‚ˆ\ÜÙ\ÝYÙWÙ^XÝ]Ü‹˜Ø[ÈOHÈœ™\ÙX\˜Ú‹œØÜš\—B‚ˆÈ\›Ý™HHš[˜[ÝYÙH[™ÛÛ\]HH›Ø‹‚ˆ\›Ý™YHÛY[œÜÝ
-ˆˆ‹ÝŒKÚ›ØœËÞÚ›Ø—ÚYKØ\›Ý˜[‹XY\œÏX]]ˆœÛÛ^È˜\›Ý™YŽˆYK››ÝHŽˆ”ØÜš\\›Ý™YŸKˆ
-Bˆ\ÜÙ\\›Ý™YœÝ]\×ØÛÙHOHŒ‚ˆ]Y]YK™[œ]Y]YJ›Ø—ÚY
-BˆÛÜšÙ\‹œ[—ÛÛ˜ÙJ
-Bˆ›ØˆH[[YK™Ù]Ú›ØŠ›Ø—ÚY
-Bˆ\ÜÙ\›Ø‹œÝ]\ÈOH›Ø”Ý]\ËÓÓTUQˆ\ÜÙ\›Ø‹œ™\Ý[È˜ÛÛ\]YÜÝYÙ\È—HOHÈœ™\ÙX\˜Ú‹œØÜš\—Bˆ\ÜÙ\
-›Ú™XÝ×Ü›ÛÝÈ›Ø‹œ›Ú™XÝÚYÈœ›Ú™XÝšœÛÛˆŠKš\×Ùš[J
-Bˆ\ÜÙ\
-›Ú™XÝ×Ü›ÛÝÈ›Ø‹œ›Ú™XÝÚYÈ˜ÚXÚÜÚ[Ü™\ÙX\˜ÚšœÛÛˆŠKš\×Ùš[J
-Bˆ\ÜÙ\
-›Ú™XÝ×Ü›ÛÝÈ›Ø‹œ›Ú™XÝÚYÈ˜ÚXÚÜÚ[ÜØÜš\šœÛÛˆŠKš\×Ùš[J
-B‚ˆÈ[]™\ˆHÛÛ\][ÛˆØ[˜XÚÈ›ÝYÚHØ[YHÚYÛ™Y\Ü]Ú\ˆ\ÙYžBˆÈH›ÙXÝ[ÛˆÙXšÛÚÈÛÜšÙ\ŽÈ›È™]ÛÜšÈ™\]Y\ÝX]™\È\È\Ý‚ˆÙXšÛÚ×ÜÝÜ™HHÙXšÛÚÐØ\\™TÝÜ™J
-BˆÙXšÛÚ×ÜÝÜ™K™[œ]Y]YWØÛÛ\]Y
-›ØŠBˆÙ\ÜÚ[ÛˆHØ\\š[™ÒÙ\ÜÚ[ÛŠ
-Bˆ\Ü]Ú\ˆHÙXšÛÚÑ\Ü]Ú\ŠˆÙXšÛÚ×ÜÝÜ™Kˆ\›HšÎ‹ËÛŽ‹™^[\K\ÝÝÙXšÛÚËÛÜ[›[ÛYÙH‹ˆÙXÜ™]UÑP’ÓÒ×ÔÑPÔ‘UˆÙ\ÜÚ[Û\Ù\ÜÚ[Û‹ˆ[Y\Ý[\ØÛØÚÏ[[X™NˆMÎMŒLŒˆ
-Bˆ™\ÜH\Ü]Ú\‹™\Ü]ÚÛÛ˜ÙJ
-Bˆ\ÜÙ\™\ÜOHÈ˜ÛZ[YYŽˆK™[]™\™YŽˆKœ™]šYYŽˆ™XYÛ]\™YŽˆBˆ\ÜÙ\[ŠÙ\ÜÚ[Û‹˜Ø[ÊHOHBˆËÙ[HÙ\ÜÚ[Û‹˜Ø[ÖÌBˆ\ÜÙ\Ù[ÈšXY\œÈ—VÈ–SÜ[“[ÛYÙKQ]™[—HOHš›Ø‹˜ÛÛ\]Y‚ˆ\ÜÙ\™\šYžWÜÚYÛ˜]\™JˆÑP’ÓÒ×ÔÑPÔ‘UˆÙ[ÈšXY\œÈ—VÈ–SÜ[“[ÛYÙKTÚYÛ˜]\™H—KˆÙ[È™]H—Kˆ›ÝÏLMÎMŒLŒˆ
-Bˆ\ÜÙ\ÙXšÛÚ×ÜÝÜ™K™[]™\™Y‚ˆ™\Ý[HÛY[™Ù]
-ˆ‹ÝŒKÚ›ØœËÞÚ›Ø—ÚYKÜ™\Ý[‹XY\œÏX]]
-Bˆ\ÜÙ\™\Ý[œÝ]\×ØÛÙHOHŒˆ\ÜÙ\™\Ý[šœÛÛŠ
-VÈœÝ]\È—HOH˜ÛÛ\]Y‚
+from runtime import service as runtime_service
+from runtime.api import create_app
+from runtime.executor import StageExecutionEngine, StageResult
+from runtime.models import JobStatus
+from runtime.postgres_queue import JobLease
+from runtime.service import HeadlessRuntime
+from runtime.store import JsonJobStore
+from runtime.webhooks import WebhookDispatcher, verify_signature
+from runtime.worker import QueueWorker
+
+API_KEY = "e" * 48
+WEBHOOK_SECRET = "w" * 48
+
+
+def _research_brief() -> dict:
+    return {
+        "version": "1.0",
+        "topic": "A deterministic test topic",
+        "research_date": "2026-12-01",
+        "landscape": {
+            "existing_content": [
+                {"title": f"Existing item {i}", "source": "test", "angle": "overview", "what_it_covers": "A test summary"}
+                for i in range(3)
+            ],
+            "saturated_angles": ["generic overview"],
+            "underserved_gaps": ["practical implementation details"],
+        },
+        "data_points": [
+            {"claim": f"Test claim {i}", "source_url": f"https://example.com/source-{i}", "credibility": "secondary_source"}
+            for i in range(3)
+        ],
+        "audience_insights": {
+            "common_questions": ["What is it?", "How does it work?", "When should it be used?"],
+            "misconceptions": [],
+            "knowledge_level": "Beginner",
+        },
+        "angles_discovered": [
+            {"name": f"Test angle {i}", "hook": "A concrete test hook", "type": "evergreen", "why_now": "Useful for deterministic testing"}
+            for i in range(3)
+        ],
+        "sources": [
+            {"url": f"https://example.com/{i}", "title": f"Source {i}", "used_for": "test fixture"}
+            for i in range(5)
+        ],
+    }
+
+
+def _script() -> dict:
+    return {
+        "version": "1.0",
+        "title": "A deterministic short test",
+        "total_duration_seconds": 5,
+        "sections": [
+            {"id": "intro", "text": "This is a deterministic runtime test.", "start_seconds": 0, "end_seconds": 5}
+        ],
+    }
+
+
+class DeterministicStageExecutor:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def execute(self, context):
+        self.calls.append(context.stage.name)
+        if context.stage.name == "research":
+            return StageResult({"research_brief": _research_brief()}, "Research fixture generated")
+        if context.stage.name == "script":
+            assert "research_brief" in context.prior_artifacts
+            return StageResult({"script": _script()}, "Script fixture generated")
+        raise AssertionError(f"Unexpected stage: {context.stage.name}")
+
+
+class LocalQueue:
+    """Small deterministic queue implementing the worker's lease contract."""
+    def __init__(self):
+        self.ready: list[str] = []
+        self.current: JobLease | None = None
+        self.counter = 0
+
+    def enqueue(self, job_id: str):
+        self.ready.append(job_id)
+
+    def reclaim_expired(self, **kwargs):
+        return []
+
+    def claim(self, *, now: float, lease_seconds: int):
+        if self.current is not None or not self.ready:
+            return None
+        self.counter += 1
+        job_id = self.ready.pop(0)
+        self.current = JobLease(job_id, 1, now + lease_seconds, f"lease-{self.counter}")
+        return self.current
+
+    def heartbeat(self, lease, **kwargs):
+        return self.current == lease
+
+    def acknowledge(self, lease):
+        if self.current != lease:
+            return False
+        self.current = None
+        return True
+
+    def retry(self, lease, **kwargs):
+        if self.current != lease:
+            return False
+        self.current = None
+        self.ready.append(lease.job_id)
+        return True
+
+
+class WebhookCaptureStore:
+    def __init__(self):
+        self.events = []
+        self.delivered = []
+        self.retried = []
+        self.dead = []
+
+    def enqueue_completed(self, job):
+        event_id = "evt-" + job.job_id
+        self.events.append(SimpleNamespace(
+            event_id=event_id,
+            job_id=job.job_id,
+            event_type="job.completed",
+            payload={
+                "id": event_id,
+                "type": "job.completed",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "data": {
+                    "job_id": job.job_id,
+                    "project_id": job.project_id,
+                    "status": job.status.value,
+                    "result": job.result,
+                },
+            },
+            attempts=1,
+            lock_token="test-lock",
+        ))
+
+    def claim_webhook_events(self, **kwargs):
+        claimed, self.events = self.events, []
+        return claimed
+
+    def mark_webhook_delivered(self, event):
+        self.delivered.append(event)
+        return True
+
+    def retry_webhook(self, event, **kwargs):
+        self.retried.append(event)
+        return True
+
+    def dead_letter_webhook(self, event, **kwargs):
+        self.dead.append(event)
+        return True
+
+
+class FakeWebhookResponse:
+    status_code = 204
+
+
+class CapturingHTTPSession:
+    def __init__(self):
+        self.calls = []
+
+    def post(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return FakeWebhookResponse()
+
+
+def test_api_to_worker_approval_completion_and_signed_webhook(tmp_path, monkeypatch):
+    projects_root = tmp_path / "projects"
+
+    def init_test_project(project_id, **kwargs):
+        project_dir = projects_root / project_id
+        for subdir in ("artifacts", "assets/images", "assets/video", "assets/audio", "assets/music", "renders"):
+            (project_dir / subdir).mkdir(parents=True, exist_ok=True)
+        (project_dir / "project.json").write_text(json.dumps({"project_id": project_id}), encoding="utf-8")
+        return project_dir
+
+    monkeypatch.setattr(runtime_service, "init_project", init_test_project)
+    store = JsonJobStore(tmp_path / "runtime")
+    runtime = HeadlessRuntime(store=store)
+    client = TestClient(create_app(runtime, api_key=API_KEY))
+    request = {
+        "project_id": "e2e-project",
+        "pipeline_type": "framework-smoke",
+        "title": "End-to-end runtime test",
+        "input": {"topic": "Deterministic testing"},
+        "approval_mode": "automatic",
+    }
+    auth = {"Authorization": f"Bearer {API_KEY}", "Idempotency-Key": "e2e-run-001"}
+
+    submitted = client.post("/v1/jobs", headers=auth, json=request)
+    assert submitted.status_code == 202
+    job_id = submitted.json()["job_id"]
+    assert client.get(f"/v1/jobs/{job_id}", headers=auth).json()["status"] == "queued"
+
+    stage_executor = DeterministicStageExecutor()
+    engine = StageExecutionEngine(runtime, stage_executor, projects_dir=projects_root)
+    queue = LocalQueue()
+    worker = QueueWorker(queue, engine, lease_seconds=30, retry_delay_seconds=0)
+
+    # First stage executes and correctly parks at its manifest approval gate.
+    queue.enqueue(job_id)
+    assert worker.run_once() == job_id
+    job = runtime.get_job(job_id)
+    assert job.status == JobStatus.AWAITING_APPROVAL
+    assert job.current_stage == "research"
+    assert stage_executor.calls == ["research"]
+
+    # Approval is persisted through the HTTP API, then consumed by a worker.
+    approved = client.post(
+        f"/v1/jobs/{job_id}/approval", headers=auth,
+        json={"approved": True, "note": "Research approved"},
+    )
+    assert approved.status_code == 202
+    queue.enqueue(job_id)
+    worker.run_once()
+    job = runtime.get_job(job_id)
+    assert job.status == JobStatus.AWAITING_APPROVAL
+    assert job.current_stage == "script"
+    assert stage_executor.calls == ["research", "script"]
+
+    # Approve the final stage and complete the job.
+    approved = client.post(
+        f"/v1/jobs/{job_id}/approval", headers=auth,
+        json={"approved": True, "note": "Script approved"},
+    )
+    assert approved.status_code == 202
+    queue.enqueue(job_id)
+    worker.run_once()
+    job = runtime.get_job(job_id)
+    assert job.status == JobStatus.COMPLETED
+    assert job.result["completed_stages"] == ["research", "script"]
+    assert (projects_root / job.project_id / "project.json").is_file()
+    assert (projects_root / job.project_id / "checkpoint_research.json").is_file()
+    assert (projects_root / job.project_id / "checkpoint_script.json").is_file()
+
+    # Deliver a completion callback through the same signed dispatcher used by
+    # the production webhook worker; no network request leaves this test.
+    webhook_store = WebhookCaptureStore()
+    webhook_store.enqueue_completed(job)
+    session = CapturingHTTPSession()
+    dispatcher = WebhookDispatcher(
+        webhook_store,
+        url="https://n8n.example.test/webhook/openmontage",
+        secret=WEBHOOK_SECRET,
+        session=session,
+        timestamp_clock=lambda: 1796124420,
+    )
+    report = dispatcher.dispatch_once()
+    assert report == {"claimed": 1, "delivered": 1, "retried": 0, "dead_lettered": 0}
+    assert len(session.calls) == 1
+    _, sent = session.calls[0]
+    assert sent["headers"]["X-OpenMontage-Event"] == "job.completed"
+    assert verify_signature(
+        WEBHOOK_SECRET,
+        sent["headers"]["X-OpenMontage-Signature"],
+        sent["data"],
+        now=1796124420,
+    )
+    assert webhook_store.delivered
+
+    result = client.get(f"/v1/jobs/{job_id}/result", headers=auth)
+    assert result.status_code == 200
+    assert result.json()["status"] == "completed"
