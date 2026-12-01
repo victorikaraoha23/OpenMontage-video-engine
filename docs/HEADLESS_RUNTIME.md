@@ -135,13 +135,11 @@ model configuration must be supplied by the worker environment. The current
 JSON store is for development and single-process use; it is not safe for
 multiple distributed workers.
 
-Next milestones:
+Remaining milestones:
 
-1. Add per-job model/cost budgets and provider-specific capability negotiation.
-2. Expose authenticated, versioned HTTP endpoints for submit, status, approval,
-   and cancellation.
-3. Add signed progress/completion webhooks for n8n.
-4. Add end-to-end pipeline tests that produce and render a real short video.
+1. Add signed progress/completion webhooks for n8n.
+2. Add durable cancellation and asynchronous approval/resume commands.
+3. Add end-to-end pipeline tests that produce and render a real short video.
 
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
@@ -198,11 +196,11 @@ creation):
     worker.run_once()
 
 This milestone supplies the queue adapter and worker consumer, but does not
-connect to a live Redis database and does not yet provide a production-safe
-job store. The existing JSON store remains development/single-process only;
-PostgreSQL persistence and a transactional outbox are required before
-multi-worker production deployment. The submit API, authentication, signed
-n8n callbacks, and full rendered-video E2E remain subsequent milestones.
+connect to a live Redis database. The existing JSON store remains
+development/single-process only; PostgreSQL persistence and a transactional
+outbox are required before multi-worker production deployment. The authenticated
+submit/status API is implemented below; signed n8n callbacks and full
+rendered-video E2E remain subsequent milestones.
 
 
 ## PostgreSQL persistence and transactional outbox
@@ -288,3 +286,77 @@ costs are not yet aggregated into this runtime budget. Those tools retain
 their existing OpenMontage cost tracking and need a separate integration before
 a job-wide media-production cost guarantee can be claimed. No token-price
 catalog or guessed provider pricing is used.
+
+## Authenticated HTTP API
+
+runtime.api.create_app() exposes a small versioned API for n8n and other
+workflow clients. It uses Bearer API-key authentication and requires the
+OPENMONTAGE_API_KEY environment variable to contain at least 32 characters.
+There is no anonymous or query-string authentication path. API documentation
+routes are disabled by default.
+
+Production uses PostgresJobStore; apply the migration before starting the
+API. The API does not silently initialize or migrate a production database:
+
+    python -c "from runtime import PostgresJobStore; PostgresJobStore().initialize()"
+    uvicorn runtime.api:create_app --factory --host 0.0.0.0 --port 8000
+
+Required API environment:
+
+- OPENMONTAGE_API_KEY — a high-entropy secret of at least 32 characters.
+- OPENMONTAGE_DATABASE_URL — the dedicated OpenMontage PostgreSQL DSN.
+
+### Endpoints
+
+All /v1/* endpoints require Authorization: Bearer <OPENMONTAGE_API_KEY>.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | /v1/jobs | Submit a production request |
+| GET | /v1/jobs | List the latest jobs (limit 1–100) |
+| GET | /v1/jobs/{job_id} | Retrieve complete job state |
+| GET | /v1/jobs/{job_id}/result | Retrieve result, usage, status, and error |
+| POST | /v1/jobs/{job_id}/approval | Approve or reject a gated stage |
+
+GET /health is intentionally public and returns only a static liveness
+response; it does not reveal database, queue, or provider health.
+
+### Submission and idempotency
+
+Every submission must include an Idempotency-Key header (1–200 characters).
+The API derives a stable internal job ID from that key. Repeating the same key
+with the same normalized request returns the original job and the
+Idempotency-Replayed: true response header. Reusing a key with a different
+request returns HTTP 409. PostgreSQL uniqueness handles concurrent submissions
+that race on the same key. Request bodies are limited to 2 MiB.
+
+Example n8n HTTP Request node:
+
+- Method: POST
+- URL: https://<your-api-host>/v1/jobs
+- Headers:
+  - Authorization: Bearer <API key stored in n8n credentials>
+  - Idempotency-Key: {{$execution.id}}
+  - Content-Type: application/json
+- Body: a JSON ProductionRequest (project_id, pipeline_type, title, input,
+  mode, approval_mode, metadata, and optional budget).
+
+Use GET /v1/jobs/{job_id} to poll status. A queued job is not evidence that a
+worker has started it. Fetch /result when terminal or when the workflow
+needs current partial result/usage information.
+
+### Approval
+
+The API factory wires a StageExecutionEngine and OpenAI-compatible backend.
+Provider credentials and model configuration are still required in the
+execution environment before approval resumes model-backed work. Send
+{"approved": true, "note": "..."} or {"approved": false, "note": "..."}.
+Approval resumes execution synchronously in that API process. For production
+deployment, approval should be routed to a dedicated worker/control channel
+rather than allowing long-running rendering to occupy an API request. This
+initial endpoint is suitable for controlled integration testing, not a claim
+of production-grade asynchronous approval dispatch.
+
+Cancellation is not exposed yet: the worker/queue lifecycle does not currently
+have a durable cancellation command and state-transition protocol. Signed
+progress/completion webhooks are a separate next step.
