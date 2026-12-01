@@ -130,6 +130,7 @@ class JobRecord(BaseModel):
     request: ProductionRequest
     plan: ExecutionPlan
     stage_statuses: dict[str, StageStatus] = Field(default_factory=dict)
+    stage_attempts: dict[str, int] = Field(default_factory=dict)
     current_stage: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
