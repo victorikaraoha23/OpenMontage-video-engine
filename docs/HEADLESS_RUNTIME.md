@@ -145,3 +145,58 @@ Next milestones:
 
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
+
+## Upstash queue and worker dispatch
+
+`UpstashRedisQueue` is the Redis transport adapter for asynchronous job IDs.
+It uses the Upstash HTTPS REST API and the existing `requests` dependency; it
+does not require a Redis TCP connection or an additional Python package. Set
+these secrets in the worker environment (never commit them):
+
+- `OPENMONTAGE_REDIS_REST_URL` — the dedicated Upstash Redis REST URL.
+- `OPENMONTAGE_REDIS_REST_TOKEN` — the matching REST token.
+
+The adapter uses a configurable key namespace (default `openmontage:jobs`)
+and sorted sets for ready, processing, and dead-letter jobs, plus a hash for
+attempt counts. Atomic Lua scripts provide idempotent enqueue, claim, lease
+renewal, acknowledgement, retry/dead-letter routing, and expired-lease
+recovery. Redis contains job IDs and queue metadata only; the job request,
+execution plan, stage state, and artifacts remain in the JobStore/project
+workspace. Do not point this adapter at another application's Redis database.
+
+`QueueWorker.run_once()` recovers expired leases, claims one job, renews its
+lease in a background heartbeat while the stage engine is running, and then
+acknowledges terminal or approval-waiting jobs. Unexpected worker exceptions
+are retried with a delay; attempts at or above `max_attempts` are routed to the
+dead-letter sorted set. Pipeline execution failures recorded by the stage
+engine are terminal and are acknowledged; model inference retries remain the
+agent backend's responsibility. The queue is at-least-once: workers and tools
+must remain idempotent, and stage checkpoints are the recovery boundary.
+
+Example wiring (the API/submitter enqueues the job ID after durable job
+creation):
+
+    from runtime import (
+        HeadlessRuntime,
+        OpenAICompatibleAgentBackend,
+        AgentStageExecutor,
+        StageExecutionEngine,
+        UpstashRedisQueue,
+        QueueWorker,
+    )
+
+    runtime = HeadlessRuntime()  # JSON store is local/single-process only
+    queue = UpstashRedisQueue()
+    engine = StageExecutionEngine(
+        runtime, AgentStageExecutor(OpenAICompatibleAgentBackend())
+    )
+    worker = QueueWorker(queue, engine)
+    # queue.enqueue(job.job_id) after the job has been durably created
+    worker.run_once()
+
+This milestone supplies the queue adapter and worker consumer, but does not
+connect to a live Redis database and does not yet provide a production-safe
+job store. The existing JSON store remains development/single-process only;
+PostgreSQL persistence and a transactional outbox are required before
+multi-worker production deployment. The submit API, authentication, signed
+n8n callbacks, and full rendered-video E2E remain subsequent milestones.

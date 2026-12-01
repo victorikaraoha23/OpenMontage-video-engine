@@ -18,7 +18,9 @@ from runtime.models import (
     StagePlan,
     StageStatus,
 )
+from runtime.queue import JobLease, JobQueue, QueueError, UpstashRedisQueue
 from runtime.service import HeadlessRuntime
+from runtime.worker import QueueWorker
 
 __all__ = [
     "AgentBackend",
@@ -26,10 +28,14 @@ __all__ = [
     "AgentStageExecutor",
     "ExecutionPlan",
     "HeadlessRuntime",
+    "JobLease",
+    "JobQueue",
     "JobRecord",
     "JobStatus",
     "OpenAICompatibleAgentBackend",
     "ProductionRequest",
+    "QueueError",
+    "QueueWorker",
     "StageContext",
     "StageExecutionEngine",
     "StageExecutionError",
@@ -37,4 +43,5 @@ __all__ = [
     "StagePlan",
     "StageResult",
     "StageStatus",
+    "UpstashRedisQueue",
 ]
