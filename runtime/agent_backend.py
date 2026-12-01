@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any, Mapping
 
 import jsonschema
@@ -32,6 +33,9 @@ class OpenAICompatibleAgentBackend:
         timeout_seconds: int = 120,
         max_tool_calls: int = 16,
         max_turns: int = 8,
+        max_retries: int = 2,
+        retry_delay_seconds: float = 0.5,
+        max_stage_seconds: int = 900,
         session: Any = requests,
     ) -> None:
         self.api_key = api_key if api_key is not None else os.getenv("OPENMONTAGE_AGENT_API_KEY")
@@ -43,6 +47,9 @@ class OpenAICompatibleAgentBackend:
         self.timeout_seconds = timeout_seconds
         self.max_tool_calls = max_tool_calls
         self.max_turns = max_turns
+        self.max_retries = max_retries
+        self.retry_delay_seconds = retry_delay_seconds
+        self.max_stage_seconds = max_stage_seconds
         self.session = session
 
     def execute_stage(
@@ -57,8 +64,15 @@ class OpenAICompatibleAgentBackend:
             raise AgentBackendError("OPENMONTAGE_AGENT_API_KEY is not configured")
         if not self.model:
             raise AgentBackendError("OPENMONTAGE_AGENT_MODEL is not configured")
-        if self.timeout_seconds <= 0 or self.max_tool_calls < 0 or self.max_turns < 1:
-            raise AgentBackendError("Agent backend limits must be positive")
+        if (
+            self.timeout_seconds <= 0
+            or self.max_tool_calls < 0
+            or self.max_turns < 1
+            or self.max_retries < 0
+            or self.retry_delay_seconds < 0
+            or self.max_stage_seconds <= 0
+        ):
+            raise AgentBackendError("Agent backend limits must be non-negative, with positive timeout and turns")
 
         tool_specs = [self._tool_spec(tool) for tool in tools.values()]
         messages: list[dict[str, Any]] = [
@@ -72,9 +86,15 @@ class OpenAICompatibleAgentBackend:
             },
         ]
         tool_calls_used = 0
+        stage_deadline = time.monotonic() + self.max_stage_seconds
 
         for _turn in range(self.max_turns):
-            response = self._chat(messages, tool_specs)
+            remaining = stage_deadline - time.monotonic()
+            if remaining <= 0:
+                raise AgentBackendError(
+                    f"Stage exceeded its {self.max_stage_seconds}-second execution budget"
+                )
+            response = self._chat(messages, tool_specs, timeout_seconds=min(self.timeout_seconds, max(1, remaining)))
             choice = self._first_choice(response)
             message = choice.get("message") or {}
             calls = message.get("tool_calls") or []
@@ -102,6 +122,8 @@ class OpenAICompatibleAgentBackend:
         self,
         messages: list[dict[str, Any]],
         tool_specs: list[dict[str, Any]],
+        *,
+        timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -113,22 +135,32 @@ class OpenAICompatibleAgentBackend:
             payload["tools"] = tool_specs
             payload["tool_choice"] = "auto"
 
-        try:
-            response = self.session.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
-                timeout=self.timeout_seconds,
-            )
-            response.raise_for_status()
-            data = response.json()
-        except requests.RequestException as exc:
-            raise AgentBackendError(f"Agent provider request failed: {exc}") from exc
-        except (ValueError, TypeError) as exc:
-            raise AgentBackendError(f"Agent provider returned invalid JSON: {exc}") from exc
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = self.session.post(
+                    f"{self.base_url}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                    timeout=timeout_seconds or self.timeout_seconds,
+                )
+                status_code = getattr(response, "status_code", None)
+                if status_code == 429 or (isinstance(status_code, int) and status_code >= 500):
+                    if attempt < self.max_retries:
+                        time.sleep(self.retry_delay_seconds * (2 ** attempt))
+                        continue
+                response.raise_for_status()
+                data = response.json()
+            except requests.RequestException as exc:
+                if attempt < self.max_retries and not isinstance(exc, requests.HTTPError):
+                    time.sleep(self.retry_delay_seconds * (2 ** attempt))
+                    continue
+                raise AgentBackendError(f"Agent provider request failed: {exc}") from exc
+            except (ValueError, TypeError) as exc:
+                raise AgentBackendError(f"Agent provider returned invalid JSON: {exc}") from exc
+            break
 
         if not isinstance(data, dict):
             raise AgentBackendError("Agent provider response must be a JSON object")
