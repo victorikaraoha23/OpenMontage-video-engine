@@ -319,3 +319,57 @@ def test_usage_is_persisted_even_when_stage_fails(runtime_job, monkeypatch):
     assert failed.status == JobStatus.FAILED
     assert failed.usage.model_calls == 1
     assert failed.usage.reported_cost_usd == 0.001
+
+
+def test_durable_cancel_command_stops_before_running_stages(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+    command_id = runtime.store.enqueue_command(job.job_id, "cancel", "Stop this job")
+    engine = StageExecutionEngine(runtime, FakeExecutor(), projects_dir=projects_dir)
+    cancelled = engine.run_job(job.job_id)
+    assert cancelled.status == JobStatus.CANCELLED
+    assert cancelled.last_error == "Stop this job"
+    assert runtime.store.claim_command(job.job_id) is None
+
+
+def test_durable_approval_command_resumes_without_api_execution(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+    executor = FakeExecutor()
+    engine = StageExecutionEngine(runtime, executor, projects_dir=projects_dir)
+    pending = engine.run_job(job.job_id)
+    assert pending.status == JobStatus.AWAITING_APPROVAL
+    runtime.store.enqueue_command(job.job_id, "approve", "Approved from workflow")
+    resumed = engine.run_job(job.job_id)
+    assert resumed.status == JobStatus.AWAITING_APPROVAL
+    assert resumed.current_stage == "script"
+    assert executor.calls == ["research", "script"]
+
+
+def test_cancel_command_received_during_stage_is_observed_after_tool_returns(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+
+    class CancellingExecutor:
+        def execute(self, context):
+            runtime.store.enqueue_command(context.job.job_id, "cancel", "Cancel after current tool")
+            return StageResult(artifacts={"research_brief": {"topic": "test"}})
+
+    engine = StageExecutionEngine(runtime, CancellingExecutor(), projects_dir=projects_dir)
+    cancelled = engine.run_job(job.job_id)
+    assert cancelled.status == JobStatus.CANCELLED
+    assert cancelled.stage_statuses["research"] == StageStatus.SKIPPED
+    assert cancelled.last_error == "Cancel after current tool"
+
+
+def test_durable_rejection_command_fails_waiting_job(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+    engine = StageExecutionEngine(runtime, FakeExecutor(), projects_dir=projects_dir)
+    pending = engine.run_job(job.job_id)
+    assert pending.status == JobStatus.AWAITING_APPROVAL
+    runtime.store.enqueue_command(job.job_id, "reject", "Revise this stage")
+    rejected = engine.run_job(job.job_id)
+    assert rejected.status == JobStatus.FAILED
+    assert rejected.last_error == "Revise this stage"
+    assert rejected.stage_statuses["research"] == StageStatus.FAILED

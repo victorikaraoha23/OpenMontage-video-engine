@@ -41,6 +41,9 @@ class JobStore(Protocol):
     def get(self, job_id: str) -> JobRecord: ...
     def save(self, record: JobRecord) -> None: ...
     def exists(self, job_id: str) -> bool: ...
+    def enqueue_command(self, job_id: str, action: str, note: str = "") -> str: ...
+    def claim_command(self, job_id: str): ...
+    def complete_command(self, command: object) -> bool: ...
 
 
 class JsonJobStore:
@@ -56,6 +59,7 @@ class JsonJobStore:
         self.jobs_dir = self.root / "jobs"
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._commands: dict[str, dict[str, object]] = {}
 
     def _path(self, job_id: str) -> Path:
         if not isinstance(job_id, str) or not _JOB_ID_RE.fullmatch(job_id):
@@ -90,6 +94,40 @@ class JsonJobStore:
             if not path.is_file():
                 raise JobNotFound(f"Job not found: {record.job_id}")
             self._write(path, record)
+
+    def enqueue_command(self, job_id: str, action: str, note: str = "") -> str:
+        import uuid
+        with self._lock:
+            job = self.get(job_id)
+            if action in {"approve", "reject"} and job.status.value != "awaiting_approval":
+                raise ValueError("Job is not waiting for stage approval")
+            if action == "cancel" and job.status.value in {"completed", "failed", "cancelled"}:
+                raise ValueError("Job is already in a terminal state")
+            if any(item["job_id"] == job_id and item["status"] != "completed" for item in self._commands.values()):
+                raise ValueError("A control command is already pending for this job")
+            command_id = str(uuid.uuid4())
+            self._commands[command_id] = {
+                "job_id": job_id, "action": action, "note": note,
+                "status": "pending", "lock_token": "local",
+            }
+            return command_id
+
+    def claim_command(self, job_id: str):
+        from runtime.commands import JobCommand
+        with self._lock:
+            for command_id, item in self._commands.items():
+                if item["job_id"] == job_id and item["status"] == "pending":
+                    item["status"] = "processing"
+                    return JobCommand(command_id, job_id, str(item["action"]), str(item["note"]), "local")
+        return None
+
+    def complete_command(self, command: object) -> bool:
+        with self._lock:
+            item = self._commands.get(str(getattr(command, "command_id")))
+            if not item or item["status"] != "processing":
+                return False
+            item["status"] = "completed"
+            return True
 
     def list(self, *, limit: int = 100) -> list[JobRecord]:
         if limit < 1:

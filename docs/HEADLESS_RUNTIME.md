@@ -26,7 +26,8 @@ and checkpoint governance remain the production source of truth.
 - Persisted per-stage attempt counters and failure classification in failed checkpoints.
 - Bounded retries for transient model-provider network failures, HTTP 429, and HTTP 5xx responses; permanent 4xx errors fail immediately. Tool execution is not automatically retried.
 - Canonical checkpoint writes, job-specific checkpoint recovery, and persisted lifecycle transitions.
-- Manifest approval gates, optional human review for every stage, approval/resume, and rejection handling.
+- Manifest approval gates, optional human review for every stage, and durable asynchronous approval/rejection commands.
+- Durable cooperative cancellation commands, lease recovery, and completion-race protection.
 
 ## Stage executor adapter
 
@@ -125,7 +126,8 @@ human_approved=true; rejection fails the job.
     job = engine.run_job(job.job_id)
 
 Submission prepares and persists a queued job; it does not start execution.
-Execution begins only when a worker or caller invokes run_job.
+Production execution begins in a queue worker. Local development may invoke
+run_job directly.
 
 ## Deliberate limitations and next milestones
 
@@ -137,8 +139,8 @@ multiple distributed workers.
 
 Remaining milestones:
 
-1. Add durable cancellation and asynchronous approval/resume commands.
-2. Add end-to-end pipeline tests that produce and render a real short video.
+1. Add end-to-end pipeline tests that produce and render a real short video.
+2. Add production deployment, media storage, and real n8n integration verification.
 
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
@@ -262,7 +264,8 @@ All /v1/* endpoints require Authorization: Bearer <OPENMONTAGE_API_KEY>.
 | GET | /v1/jobs | List the latest jobs (limit 1–100) |
 | GET | /v1/jobs/{job_id} | Retrieve complete job state |
 | GET | /v1/jobs/{job_id}/result | Retrieve result, usage, status, and error |
-| POST | /v1/jobs/{job_id}/approval | Approve or reject a gated stage |
+| POST | /v1/jobs/{job_id}/approval | Queue an approval or rejection command (202) |
+| POST | /v1/jobs/{job_id}/cancel | Queue a cooperative cancellation command (202) |
 
 GET /health is intentionally public and returns only a static liveness
 response; it does not reveal database, queue, or provider health.
@@ -291,20 +294,28 @@ Use GET /v1/jobs/{job_id} to poll status. A queued job is not evidence that a
 worker has started it. Fetch /result when terminal or when the workflow
 needs current partial result/usage information.
 
-### Approval
+### Approval and cancellation
 
-The API factory wires a StageExecutionEngine and OpenAI-compatible backend.
-Provider credentials and model configuration are still required in the
-execution environment before approval resumes model-backed work. Send
-{"approved": true, "note": "..."} or {"approved": false, "note": "..."}.
-Approval resumes execution synchronously in that API process. For production
-deployment, approval should be routed to a dedicated worker/control channel
-rather than allowing long-running rendering to occupy an API request. This
-initial endpoint is suitable for controlled integration testing, not a claim
-of production-grade asynchronous approval dispatch.
+The API accepts approval decisions as durable commands. Send
+{"approved": true, "note": "Looks good"} or
+{"approved": false, "note": "Needs revision"} to the approval endpoint.
+It returns HTTP 202 with a command ID; it does not run the stage or resume
+the pipeline inside the API request. An execution worker claims the command,
+updates the checkpoint, and continues or rejects the job.
 
-Cancellation is not exposed yet: the worker/queue lifecycle does not currently
-have a durable cancellation command and state-transition protocol.
+Cancellation uses POST /v1/jobs/{job_id}/cancel with an optional JSON body
+such as {"note": "Stop this production"}. It also returns HTTP 202. The
+worker checks for cancellation before and after each stage and immediately
+before final completion. A synchronous tool already in progress cannot be
+forcibly interrupted; cancellation takes effect when that tool returns.
+A pending cancellation is checked transactionally before a job can be saved
+as completed, preventing a late completion from silently winning the race.
+
+Commands are persisted in openmontage_job_commands, claimed with PostgreSQL
+leases and lock tokens, and recovered after worker crashes. Only one
+uncompleted control command per job is accepted at a time. The queue
+acknowledgement reopens a job if a command arrived while its previous worker
+attempt was finishing, closing the approval-at-acknowledgement race.
 
 ## Signed progress and completion webhooks
 
@@ -405,11 +416,11 @@ concurrent startup migrations when several worker replicas launch together.
 ### Process environment
 
 | Variable | API | Execution worker | Webhook worker |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | --- |
 | `OPENMONTAGE_DATABASE_URL` | required | required | required |
 | `OPENMONTAGE_API_KEY` | required | — | — |
-| `OPENMONTAGE_AGENT_API_KEY` | approval execution only | required before model work | — |
-| `OPENMONTAGE_AGENT_MODEL` | approval execution only | required before model work | — |
+| `OPENMONTAGE_AGENT_API_KEY` | — | required before model work | — |
+| `OPENMONTAGE_AGENT_MODEL` | — | required before model work | — |
 | `OPENMONTAGE_AGENT_BASE_URL` | optional | optional | — |
 | `OPENMONTAGE_WEBHOOK_URL` | — | — | required |
 | `OPENMONTAGE_WEBHOOK_SECRET` | — | — | required |
@@ -439,10 +450,9 @@ put them in images, source control, n8n workflow exports, or logs.
 6. Monitor process restarts, queue dead letters, PostgreSQL queue backlog,
    webhook retries/dead letters, and job terminal states.
 
-Run at least one execution worker. Additional execution
-workers can be added horizontally; PostgreSQL optimistic revisions and token-fenced queue leases coordinate concurrent processing. The API's approval endpoint still
-resumes work synchronously in the API process, so do not expose human-review
-production workloads until approval is moved to a durable worker command.
+Run at least one execution worker. Additional execution workers can be
+added horizontally; PostgreSQL optimistic revisions, token-fenced queue
+leases, and leased control commands coordinate concurrent processing.
 
 These entrypoints provide runnable process wiring, not a deployment. No cloud host, provider credential, webhook destination, or live video render
 is provisioned by this change.

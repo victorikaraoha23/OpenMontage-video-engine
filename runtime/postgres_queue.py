@@ -93,11 +93,17 @@ class PostgresJobQueue:
         with self.store._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    """UPDATE openmontage_job_queue
-                       SET status = 'done', lease_until = NULL, lock_token = NULL,
+                    """UPDATE openmontage_job_queue AS queue
+                       SET status = CASE WHEN EXISTS (
+                               SELECT 1 FROM openmontage_job_commands AS commands
+                               WHERE commands.job_id = queue.job_id
+                                 AND commands.status IN ('pending', 'processing')
+                           ) THEN 'ready' ELSE 'done' END,
+                           available_at = NOW(), lease_until = NULL, lock_token = NULL,
                            last_error = NULL, updated_at = NOW()
-                       WHERE job_id = %s AND status = 'processing' AND lock_token = %s::uuid
-                         AND lease_until > NOW()""",
+                       WHERE queue.job_id = %s AND queue.status = 'processing'
+                         AND queue.lock_token = %s::uuid
+                         AND queue.lease_until > NOW()""",
                     (lease.job_id, lease.lock_token),
                 )
                 return cursor.rowcount == 1

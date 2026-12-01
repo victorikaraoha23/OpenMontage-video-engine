@@ -33,8 +33,19 @@ class FakeCursor:
             self._one = self.connection.exists_row
         elif normalized.startswith("WITH picked"):
             self._all = self.connection.all_rows
+            self._one = self.connection.one
+        elif normalized.startswith("SELECT status FROM openmontage_jobs"):
+            self._one = self.connection.one
+        elif normalized.startswith("SELECT 1 FROM openmontage_job_commands"):
+            self._one = self.connection.one
         elif normalized.startswith("UPDATE openmontage_jobs"):
             self.rowcount = self.connection.update_rowcount
+        elif normalized.startswith("UPDATE openmontage_job_commands"):
+            self.rowcount = self.connection.update_rowcount
+        elif normalized.startswith("UPDATE openmontage_job_queue"):
+            self.rowcount = self.connection.update_rowcount
+        elif normalized.startswith("UPDATE openmontage_job_commands") or normalized.startswith("WITH picked AS"):
+            self._one = self.connection.one
         elif normalized.startswith("UPDATE openmontage_outbox"):
             self.rowcount = self.connection.update_rowcount
         if self.connection.fail_on and self.connection.fail_on in normalized:
@@ -213,6 +224,7 @@ def test_postgres_initialize_runs_schema_statements():
     assert any("CREATE TABLE IF NOT EXISTS openmontage_outbox" in q for q, _ in connection.statements)
     assert any("CREATE TABLE IF NOT EXISTS openmontage_webhook_outbox" in q for q, _ in connection.statements)
     assert any("CREATE TABLE IF NOT EXISTS openmontage_job_queue" in q for q, _ in connection.statements)
+    assert any("CREATE TABLE IF NOT EXISTS openmontage_job_commands" in q for q, _ in connection.statements)
 
 
 def test_postgres_webhook_claim_ack_retry_and_dead_letter():
@@ -236,3 +248,37 @@ def test_postgres_event_type_tracks_job_status():
     record = make_record()
     record.status = JobStatus.COMPLETED
     assert PostgresJobStore._event_type(record) == "job.completed"
+
+
+def test_enqueue_approval_command_is_durable_and_reopens_paused_queue_row():
+    connection = FakeConnection(one=("awaiting_approval",))
+    store = PostgresJobStore(connection_factory=lambda: connection)
+    command_id = store.enqueue_command("job_pg_001", "approve", "approved")
+    assert command_id
+    assert "INSERT INTO openmontage_job_commands" in connection.statements[1][0]
+    assert "UPDATE openmontage_job_queue" in connection.statements[2][0]
+
+
+def test_claim_and_complete_command_use_leased_lock_token():
+    connection = FakeConnection(one=("command-1", "job_pg_001", "cancel", "stop", "token-1"))
+    store = PostgresJobStore(connection_factory=lambda: connection)
+    command = store.claim_command("job_pg_001")
+    assert command is not None
+    assert command.action == "cancel"
+    assert "FOR UPDATE SKIP LOCKED" in connection.statements[0][0]
+    assert store.complete_command(command)
+    assert "lock_token = %s::uuid" in connection.statements[1][0]
+
+
+def test_cancel_command_overrides_racing_completion():
+    previous = make_record()
+    previous.status = JobStatus.RUNNING
+    connection = FakeConnection(one=(previous.model_dump(mode="json"),), update_rowcount=1)
+    store = PostgresJobStore(connection_factory=lambda: connection)
+    record = make_record()
+    record.status = JobStatus.COMPLETED
+    record.revision = 2
+    store.save(record)
+    assert record.status == JobStatus.CANCELLED
+    assert record.last_error == "Cancellation requested"
+    assert any("SELECT 1 FROM openmontage_job_commands" in q for q, _ in connection.statements)

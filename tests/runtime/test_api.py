@@ -112,14 +112,47 @@ def test_missing_job_returns_404(client):
     assert response.status_code == 404
 
 
-def test_approval_endpoint_routes_to_execution_engine(client):
-    test_client, _ = client
+def test_approval_endpoint_enqueues_durable_command(client):
+    test_client, runtime = client
+    submitted = test_client.post("/v1/jobs", headers=headers(), json=request_body())
+    job_id = submitted.json()["job_id"]
+    # Move the local test job to the approval gate before submitting the decision.
+    job = runtime.get_job(job_id)
+    from runtime.models import JobStatus
+    job.status = JobStatus.AWAITING_APPROVAL
+    job.current_stage = job.plan.stages[0].name
+    job.revision += 1
+    runtime.store.save(job)
     response = test_client.post(
-        "/v1/jobs/job_missing/approval",
-        headers=headers(),
-        json={"approved": True},
+        f"/v1/jobs/{job_id}/approval", headers=headers(),
+        json={"approved": True, "note": "Looks good"},
     )
-    assert response.status_code == 404
+    assert response.status_code == 202
+    assert response.json()["action"] == "approve"
+    command = runtime.store.claim_command(job_id)
+    assert command is not None and command.action == "approve"
+    assert runtime.store.complete_command(command)
+
+
+def test_cancel_endpoint_enqueues_command_and_rejects_terminal_jobs(client):
+    test_client, runtime = client
+    submitted = test_client.post("/v1/jobs", headers=headers(), json=request_body())
+    job_id = submitted.json()["job_id"]
+    response = test_client.post(
+        f"/v1/jobs/{job_id}/cancel", headers=headers(),
+        json={"note": "Cancel from n8n"},
+    )
+    assert response.status_code == 202
+    command = runtime.store.claim_command(job_id)
+    assert command is not None and command.action == "cancel"
+    assert runtime.store.complete_command(command)
+    job = runtime.get_job(job_id)
+    from runtime.models import JobStatus
+    job.status = JobStatus.COMPLETED
+    job.revision += 1
+    runtime.store.save(job)
+    rejected = test_client.post(f"/v1/jobs/{job_id}/cancel", headers=headers())
+    assert rejected.status_code == 409
 
 
 
@@ -132,3 +165,12 @@ def test_invalid_production_request_returns_structured_422(client):
     )
     assert response.status_code == 422
     assert isinstance(response.json()["detail"], list)
+
+
+def test_cancel_unknown_job_returns_404(client):
+    test_client, _ = client
+    response = test_client.post(
+        "/v1/jobs/not-a-real-job/cancel", headers=headers(),
+        json={"note": "Stop"},
+    )
+    assert response.status_code == 404

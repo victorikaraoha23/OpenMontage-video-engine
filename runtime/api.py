@@ -12,8 +12,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, sta
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from runtime.agent_backend import OpenAICompatibleAgentBackend
-from runtime.executor import AgentStageExecutor, StageExecutionEngine, StageExecutionError
 from runtime.models import JobRecord, ProductionRequest
 from runtime.postgres_store import JobConcurrencyError, PostgresJobStore
 from runtime.service import HeadlessRuntime
@@ -80,6 +78,12 @@ class ApprovalRequest(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+class CancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=2000)
+
+
 def _job_id_for_idempotency_key(key: str) -> str:
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:40]
     return f"api_{digest}"
@@ -88,7 +92,6 @@ def _job_id_for_idempotency_key(key: str) -> str:
 def create_app(
     runtime: HeadlessRuntime | None = None,
     *,
-    engine: StageExecutionEngine | None = None,
     api_key: str | None = None,
 ) -> FastAPI:
     """Build the API with injected runtime dependencies.
@@ -113,16 +116,8 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
     )
-    if engine is None:
-        # The adapter is configured lazily from worker/provider environment;
-        # no provider request is made while constructing the API.
-        engine = StageExecutionEngine(
-            runtime, AgentStageExecutor(OpenAICompatibleAgentBackend())
-        )
-
     app.add_middleware(RequestBodyLimitMiddleware)
     app.state.runtime = runtime
-    app.state.engine = engine
 
     async def authenticate(
         authorization: str | None = Header(default=None),
@@ -269,18 +264,41 @@ def create_app(
 
     @app.post(
         "/v1/jobs/{job_id}/approval",
-        response_model=JobRecord,
+        status_code=status.HTTP_202_ACCEPTED,
         dependencies=[Depends(authenticate)],
     )
-    async def decide_approval(job_id: str, decision: ApprovalRequest) -> JobRecord:
+    async def decide_approval(job_id: str, decision: ApprovalRequest) -> dict[str, str]:
         try:
-            return engine.approve_stage(
-                job_id,
-                approved=decision.approved,
-                note=decision.note,
+            command_id = runtime.store.enqueue_command(
+                job_id, "approve" if decision.approved else "reject", decision.note,
             )
-        except StageExecutionError as exc:
+        except JobNotFound:
+            raise
+        except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
+        return {
+            "command_id": command_id, "job_id": job_id,
+            "action": "approve" if decision.approved else "reject",
+            "status": "queued",
+        }
+
+    @app.post(
+        "/v1/jobs/{job_id}/cancel",
+        status_code=status.HTTP_202_ACCEPTED,
+        dependencies=[Depends(authenticate)],
+    )
+    async def cancel_job(job_id: str, decision: CancelRequest | None = None) -> dict[str, str]:
+        note = decision.note if decision is not None else ""
+        try:
+            command_id = runtime.store.enqueue_command(job_id, "cancel", note)
+        except JobNotFound:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {
+            "command_id": command_id, "job_id": job_id,
+            "action": "cancel", "status": "queued",
+        }
 
     return app
 

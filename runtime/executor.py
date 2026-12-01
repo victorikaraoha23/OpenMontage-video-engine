@@ -164,13 +164,14 @@ class StageExecutionEngine:
     def run_job(self, job_id: str) -> JobRecord:
         """Execute pending stages until completion, failure, or approval."""
         job = self.runtime.get_job(job_id)
-        if job.status in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
-            return job
-        if job.status == JobStatus.AWAITING_APPROVAL:
-            return job
-
         active_stage: StagePlan | None = None
         try:
+            if self._process_control_command(job):
+                return self.runtime.get_job(job_id)
+            if job.status in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
+                return job
+            if job.status == JobStatus.AWAITING_APPROVAL:
+                return job
             manifest = load_pipeline(job.request.pipeline_type)
             project_dir = self.projects_dir / job.project_id
             if not project_dir.is_dir():
@@ -186,6 +187,10 @@ class StageExecutionEngine:
             self._save(job)
 
             for stage in job.plan.stages:
+                if self._process_control_command(job):
+                    return self.runtime.get_job(job_id)
+                if job.status == JobStatus.AWAITING_APPROVAL:
+                    return job
                 elapsed_seconds = (datetime.now(timezone.utc) - (job.started_at or job.created_at)).total_seconds()
                 if elapsed_seconds > job.request.budget.max_runtime_seconds:
                     raise StageExecutionError("Job exceeded its wall-clock runtime budget")
@@ -229,6 +234,8 @@ class StageExecutionEngine:
                     usage_callback=lambda delta: self._record_usage(job, delta),
                 )
                 result = self.executor.execute(context)
+                if self._process_control_command(job):
+                    return self.runtime.get_job(job_id)
                 elapsed_seconds = (datetime.now(timezone.utc) - (job.started_at or job.created_at)).total_seconds()
                 if elapsed_seconds > job.request.budget.max_runtime_seconds:
                     raise StageExecutionError("Job exceeded its wall-clock runtime budget")
@@ -290,6 +297,10 @@ class StageExecutionEngine:
                 job.stage_statuses[stage.name] = StageStatus.COMPLETED
                 self._save(job)
 
+            if self._process_control_command(job):
+                return self.runtime.get_job(job_id)
+            if job.status == JobStatus.AWAITING_APPROVAL:
+                return job
             job.status = JobStatus.COMPLETED
             job.current_stage = None
             job.result = {
@@ -327,6 +338,43 @@ class StageExecutionEngine:
             self._save(job)
             return job
 
+    def _process_control_command(self, job: JobRecord) -> bool:
+        claim = getattr(self.runtime.store, "claim_command", None)
+        if not callable(claim):
+            return False
+        command = claim(job.job_id)
+        if command is None:
+            return False
+        completed = False
+        try:
+            if command.action == "cancel":
+                if job.status not in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}:
+                    if job.current_stage and job.stage_statuses.get(job.current_stage) in {
+                        StageStatus.RUNNING, StageStatus.AWAITING_APPROVAL,
+                    }:
+                        job.stage_statuses[job.current_stage] = StageStatus.SKIPPED
+                    job.status = JobStatus.CANCELLED
+                    job.current_stage = None
+                    job.last_error = command.note or "Cancellation requested"
+                    self._save(job)
+                completed = True
+                return True
+            if command.action in {"approve", "reject"}:
+                if job.status == JobStatus.AWAITING_APPROVAL:
+                    self._apply_approval_decision(
+                        job, approved=command.action == "approve", note=command.note,
+                    )
+                elif job.status not in {JobStatus.RUNNING, JobStatus.COMPLETED, JobStatus.FAILED}:
+                    raise StageExecutionError("Job is not in a state that can accept approval")
+                completed = True
+                return False
+            raise StageExecutionError("Unsupported control command")
+        finally:
+            if completed:
+                complete = getattr(self.runtime.store, "complete_command", None)
+                if callable(complete):
+                    complete(command)
+
     def approve_stage(
         self,
         job_id: str,
@@ -334,30 +382,43 @@ class StageExecutionEngine:
         approved: bool,
         note: str = "",
     ) -> JobRecord:
-        """Approve or reject the currently gated stage, then resume the job."""
+        """Synchronous compatibility helper; production API uses durable commands."""
         job = self.runtime.get_job(job_id)
+        self._apply_approval_decision(job, approved=approved, note=note)
+        if job.status in {JobStatus.FAILED, JobStatus.CANCELLED}:
+            return job
+        return self.run_job(job_id)
+
+    def _apply_approval_decision(
+        self, job: JobRecord, *, approved: bool, note: str = "",
+    ) -> None:
         if job.status != JobStatus.AWAITING_APPROVAL or not job.current_stage:
             raise StageExecutionError("Job is not waiting for stage approval")
-
         stage_name = job.current_stage
         checkpoint = self._job_checkpoint(job, stage_name)
         if not checkpoint or checkpoint.get("status") != "awaiting_human":
+            # Idempotent replay after a crash between checkpoint and command ack.
+            if checkpoint and checkpoint.get("status") == "completed" and approved:
+                job.stage_statuses[stage_name] = StageStatus.COMPLETED
+                job.status = JobStatus.RUNNING
+                self._save(job)
+                return
+            if checkpoint and checkpoint.get("status") == "failed" and not approved:
+                job.stage_statuses[stage_name] = StageStatus.FAILED
+                job.status = JobStatus.FAILED
+                job.last_error = note or f"Stage {stage_name!r} was rejected"
+                self._save(job)
+                return
             raise StageExecutionError(
                 f"No pending approval checkpoint exists for stage {stage_name!r}"
             )
-
         if not approved:
             write_checkpoint(
-                self.projects_dir,
-                job.project_id,
-                stage_name,
-                "failed",
+                self.projects_dir, job.project_id, stage_name, "failed",
                 checkpoint.get("artifacts", {}),
                 pipeline_type=job.request.pipeline_type,
                 checkpoint_policy=checkpoint.get("checkpoint_policy", "guided"),
-                human_approval_required=bool(
-                    checkpoint.get("human_approval_required", True)
-                ),
+                human_approval_required=bool(checkpoint.get("human_approval_required", True)),
                 error=note or "Stage rejected during human review",
                 metadata=checkpoint.get("metadata", {}),
             )
@@ -365,25 +426,19 @@ class StageExecutionEngine:
             job.status = JobStatus.FAILED
             job.last_error = note or f"Stage {stage_name!r} was rejected"
             self._save(job)
-            return job
-
+            return
         write_checkpoint(
-            self.projects_dir,
-            job.project_id,
-            stage_name,
-            "completed",
+            self.projects_dir, job.project_id, stage_name, "completed",
             checkpoint.get("artifacts", {}),
             pipeline_type=job.request.pipeline_type,
             checkpoint_policy=checkpoint.get("checkpoint_policy", "guided"),
-            human_approval_required=True,
-            human_approved=True,
+            human_approval_required=True, human_approved=True,
             review={"decision": "approved", "note": note},
             metadata=checkpoint.get("metadata", {}),
         )
         job.stage_statuses[stage_name] = StageStatus.COMPLETED
         job.status = JobStatus.RUNNING
         self._save(job)
-        return self.run_job(job_id)
 
     def _job_checkpoint(self, job: JobRecord, stage_name: str) -> dict[str, Any] | None:
         checkpoint = read_checkpoint(self.projects_dir, job.project_id, stage_name)

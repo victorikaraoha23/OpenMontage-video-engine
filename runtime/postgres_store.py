@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from runtime.commands import JobCommand
 from runtime.models import JobRecord
 from runtime.store import JobAlreadyExists, JobNotFound, JobStoreError, _JOB_ID_RE
 from runtime.webhooks import WebhookEvent
@@ -131,7 +132,6 @@ class PostgresJobStore:
         expected_revision = record.revision - 1
         if expected_revision < 1:
             raise ValueError("Saved job revisions must advance from revision 1")
-        payload = record.model_dump_json()
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -142,10 +142,23 @@ class PostgresJobStore:
                 if previous_row is None:
                     raise JobNotFound(f"Job not found: {record.job_id}")
                 previous = self._decode_record(previous_row[0])
+                if record.status.value == "completed":
+                    cursor.execute(
+                        """SELECT 1 FROM openmontage_job_commands
+                           WHERE job_id = %s AND action = 'cancel'
+                             AND status IN ('pending', 'processing')
+                           LIMIT 1""",
+                        (record.job_id,),
+                    )
+                    if cursor.fetchone() is not None:
+                        record.status = type(record.status).CANCELLED
+                        record.current_stage = None
+                        record.last_error = "Cancellation requested"
                 if previous.revision != expected_revision:
                     raise JobConcurrencyError(
                         f"Job {record.job_id} changed since revision {expected_revision}"
                     )
+                payload = record.model_dump_json()
                 cursor.execute(
                     """UPDATE openmontage_jobs
                        SET project_id = %s, status = %s, revision = %s,
@@ -205,6 +218,90 @@ class PostgresJobStore:
                VALUES (%s::uuid, %s, %s, %s::jsonb)""",
             (event_id, record.job_id, event_type, json.dumps(payload)),
         )
+
+    def enqueue_command(self, job_id: str, action: str, note: str = "") -> str:
+        self._validate_job_id(job_id)
+        if action not in {"approve", "reject", "cancel"}:
+            raise ValueError("Unsupported job command")
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT status FROM openmontage_jobs WHERE job_id = %s FOR UPDATE",
+                    (job_id,),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise JobNotFound(f"Job not found: {job_id}")
+                status = row[0].value if hasattr(row[0], "value") else str(row[0])
+                if action in {"approve", "reject"} and status != "awaiting_approval":
+                    raise ValueError("Job is not waiting for stage approval")
+                if action == "cancel" and status in {"completed", "failed", "cancelled"}:
+                    raise ValueError("Job is already in a terminal state")
+                command_id = str(uuid.uuid4())
+                try:
+                    cursor.execute(
+                        """INSERT INTO openmontage_job_commands
+                           (command_id, job_id, action, note)
+                           VALUES (%s::uuid, %s, %s, %s)""",
+                        (command_id, job_id, action, note),
+                    )
+                except Exception as exc:
+                    if self._is_unique_violation(exc):
+                        raise ValueError("A control command is already pending for this job") from exc
+                    raise
+                # A job paused at an approval gate has an acknowledged queue row.
+                # Reopen it so a worker can consume the durable command.
+                cursor.execute(
+                    """UPDATE openmontage_job_queue
+                       SET status = 'ready', available_at = NOW(),
+                           lease_until = NULL, lock_token = NULL, updated_at = NOW()
+                       WHERE job_id = %s AND status IN ('done', 'dead')""",
+                    (job_id,),
+                )
+        return command_id
+
+    def claim_command(self, job_id: str, *, lease_seconds: int = 60) -> JobCommand | None:
+        if lease_seconds < 1:
+            raise ValueError("lease_seconds must be at least 1")
+        token = str(uuid.uuid4())
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """WITH picked AS (
+                           SELECT command_id FROM openmontage_job_commands
+                           WHERE job_id = %s AND available_at <= NOW()
+                             AND (status = 'pending' OR
+                                  (status = 'processing' AND lease_until < NOW()))
+                           ORDER BY created_at, command_id
+                           FOR UPDATE SKIP LOCKED LIMIT 1
+                       )
+                       UPDATE openmontage_job_commands AS commands
+                       SET status = 'processing',
+                           attempts = commands.attempts + 1,
+                           lease_until = NOW() + (%s * INTERVAL '1 second'),
+                           lock_token = %s::uuid
+                       FROM picked WHERE commands.command_id = picked.command_id
+                       RETURNING commands.command_id::text, commands.job_id,
+                                 commands.action, commands.note, commands.lock_token::text""",
+                    (job_id, lease_seconds, token),
+                )
+                row = cursor.fetchone()
+        if row is None:
+            return None
+        return JobCommand(str(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4]))
+
+    def complete_command(self, command: JobCommand) -> bool:
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE openmontage_job_commands
+                       SET status = 'completed', completed_at = NOW(),
+                           lease_until = NULL, lock_token = NULL
+                       WHERE command_id = %s::uuid AND status = 'processing'
+                         AND lock_token = %s::uuid AND lease_until > NOW()""",
+                    (command.command_id, command.lock_token),
+                )
+                return cursor.rowcount == 1
 
     def claim_webhook_events(self, *, limit: int = 25, lease_seconds: int = 60) -> list[WebhookEvent]:
         if limit < 1 or lease_seconds < 1:
