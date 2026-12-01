@@ -83,6 +83,7 @@ def test_run_job_stops_at_manifest_approval_gate(runtime_job, monkeypatch):
 
     assert pending.status == JobStatus.AWAITING_APPROVAL
     assert pending.current_stage == "research"
+    assert pending.stage_attempts["research"] == 1
     assert pending.stage_statuses["research"] == StageStatus.AWAITING_APPROVAL
     assert executor.calls == ["research"]
     assert checkpoints[(job.project_id, "research")]["status"] == "awaiting_human"
@@ -132,6 +133,7 @@ def test_stage_output_contract_failure_marks_job_failed(runtime_job, monkeypatch
     failed = engine.run_job(job.job_id)
 
     assert failed.status == JobStatus.FAILED
+    assert failed.stage_attempts["research"] == 1
     assert "research_brief" in failed.last_error
 
 
