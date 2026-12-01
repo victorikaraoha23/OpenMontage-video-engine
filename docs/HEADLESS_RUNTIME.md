@@ -261,3 +261,30 @@ separate process. `JsonJobStore` remains available for local development only;
 use `PostgresJobStore` for shared API/dispatcher/worker deployments. Live Neon
 connectivity and real Redis dispatch are intentionally not exercised by the
 unit suite; configure credentials only in the deployment environment.
+
+
+## Per-job execution budgets and usage accounting
+
+Every ProductionRequest accepts an optional budget object. Defaults are
+100 model calls, 500,000 estimated/reported input tokens, 100,000
+estimated/reported output tokens, and two hours from the first worker execution start. Callers may
+override these ceilings with max_model_calls, max_input_tokens,
+max_output_tokens, and max_runtime_seconds. max_cost_usd is optional.
+
+The OpenAI-compatible backend checks model-call, input-token, and output-token
+ceilings before each request, sends a bounded max_tokens, and reconciles
+provider usage when returned. When token usage is omitted, prompt/response
+sizes are conservatively estimated and stored separately from provider-reported
+token counts. Usage is persisted in JobRecord.usage, including per-model
+breakdowns, reported cost, and calls whose cost was not reported.
+
+max_cost_usd is enforced against provider-reported model-inference cost only.
+Cost is only known after a provider response, so the final inference call can
+exceed the configured cap before the backend can stop the job. If a provider
+does not return a cost for a call, a job that requested a cost cap stops rather
+than continuing with unverifiable spend. This is not a full
+production-cost ceiling: image/video generation, TTS, storage, and other tool
+costs are not yet aggregated into this runtime budget. Those tools retain
+their existing OpenMontage cost tracking and need a separate integration before
+a job-wide media-production cost guarantee can be claimed. No token-price
+catalog or guessed provider pricing is used.

@@ -11,12 +11,14 @@ from runtime.executor import (
     StageResult,
 )
 from runtime.models import (
+    ExecutionBudget,
     ExecutionPlan,
     JobRecord,
     JobStatus,
     ProductionRequest,
     StagePlan,
     StageStatus,
+    UsageTotals,
 )
 from runtime.outbox import DispatchReport, OutboxDispatcher
 from runtime.postgres_store import JobConcurrencyError, OutboxEvent, PostgresJobStore
@@ -29,6 +31,7 @@ __all__ = [
     "AgentBackendError",
     "AgentStageExecutor",
     "DispatchReport",
+    "ExecutionBudget",
     "ExecutionPlan",
     "HeadlessRuntime",
     "JobConcurrencyError",
@@ -50,5 +53,6 @@ __all__ = [
     "StagePlan",
     "StageResult",
     "StageStatus",
+    "UsageTotals",
     "UpstashRedisQueue",
 ]

@@ -278,3 +278,94 @@ def test_backend_enforces_stage_execution_budget(context, monkeypatch):
     with pytest.raises(AgentBackendError, match="execution budget"):
         backend.execute_stage(context, instructions="", tools={})
     assert session.calls == []
+
+
+
+def test_backend_enforces_model_call_budget_before_next_request(context):
+    from runtime.models import ExecutionBudget
+
+    context.job.request.budget = ExecutionBudget(max_model_calls=1)
+    session = FakeSession([_tool_call(), _final_response()])
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model", session=session,
+        max_retries=0,
+    )
+
+    with pytest.raises(AgentBackendError, match="model-call budget"):
+        backend.execute_stage(context, instructions="", tools={"allowed_research": FakeTool()})
+
+    assert len(session.calls) == 1
+
+
+def test_backend_records_provider_usage_as_trusted_stage_metadata(context, monkeypatch):
+    response = _final_response()
+    response["usage"] = {
+        "prompt_tokens": 120,
+        "completion_tokens": 45,
+        "cost": 0.002,
+    }
+    import schemas.artifacts
+    monkeypatch.setattr(schemas.artifacts, "validate_artifact", lambda name, data: None)
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model", session=FakeSession([response])
+    )
+
+    from dataclasses import replace
+    recorded = []
+    context = replace(context, usage_callback=recorded.append)
+    result = backend.execute_stage(context, instructions="", tools={})
+
+    assert result.metadata == {"source_count": 1}
+    assert recorded[0]["model_calls"] == 1
+    assert recorded[0]["input_tokens"] == 120
+    assert recorded[0]["output_tokens"] == 45
+    assert recorded[0]["reported_cost_usd"] == 0.002
+    assert recorded[0]["unpriced_calls"] == 0
+
+
+def test_backend_stops_when_cost_budget_cannot_be_verified(context, monkeypatch):
+    from runtime.models import ExecutionBudget
+
+    context.job.request.budget = ExecutionBudget(max_cost_usd=0.05)
+    import schemas.artifacts
+    monkeypatch.setattr(schemas.artifacts, "validate_artifact", lambda name, data: None)
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model",
+        session=FakeSession([_final_response()]), max_retries=0,
+    )
+
+    with pytest.raises(AgentBackendError, match="did not report cost"):
+        backend.execute_stage(context, instructions="", tools={})
+
+
+
+def test_backend_bounds_requested_output_tokens_to_job_budget(context, monkeypatch):
+    from runtime.models import ExecutionBudget
+    import schemas.artifacts
+
+    monkeypatch.setattr(schemas.artifacts, "validate_artifact", lambda name, data: None)
+    context.job.request.budget = ExecutionBudget(max_output_tokens=17)
+    response = _final_response()
+    response["usage"] = {"prompt_tokens": 10, "completion_tokens": 10, "cost": 0.001}
+    session = FakeSession([response])
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model", session=session
+    )
+
+    backend.execute_stage(context, instructions="", tools={})
+
+    assert session.calls[0][1]["json"]["max_tokens"] == 17
+
+
+def test_backend_rejects_input_budget_before_provider_call(context):
+    from runtime.models import ExecutionBudget
+
+    context.job.request.budget = ExecutionBudget(max_input_tokens=1)
+    session = FakeSession([_final_response()])
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model", session=session
+    )
+
+    with pytest.raises(AgentBackendError, match="input-token budget"):
+        backend.execute_stage(context, instructions="", tools={})
+    assert session.calls == []

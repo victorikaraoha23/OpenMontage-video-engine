@@ -34,6 +34,33 @@ class StageStatus(str, Enum):
     SKIPPED = "skipped"
 
 
+class ExecutionBudget(BaseModel):
+    """Hard per-job ceilings for model inference and elapsed runtime."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_cost_usd: float | None = Field(default=None, gt=0)
+    max_model_calls: int = Field(default=100, ge=1, le=10000)
+    max_input_tokens: int = Field(default=500_000, ge=1)
+    max_output_tokens: int = Field(default=100_000, ge=1)
+    max_runtime_seconds: int = Field(default=7_200, ge=1, le=86_400)
+
+
+class UsageTotals(BaseModel):
+    """Provider-reported usage accumulated for one durable job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_calls: int = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    estimated_input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    estimated_output_tokens: int = Field(default=0, ge=0)
+    reported_cost_usd: float = Field(default=0.0, ge=0)
+    unpriced_calls: int = Field(default=0, ge=0)
+    by_model: dict[str, dict[str, int | float]] = Field(default_factory=dict)
+
+
 class ProductionRequest(BaseModel):
     """Normalized request accepted from n8n or another workflow client."""
 
@@ -49,6 +76,7 @@ class ProductionRequest(BaseModel):
     ] = "full_auto"
     approval_mode: Literal["human_review", "automatic"] = "human_review"
     metadata: dict[str, Any] = Field(default_factory=dict)
+    budget: ExecutionBudget = Field(default_factory=ExecutionBudget)
 
     @field_validator("job_id", "project_id")
     @classmethod
@@ -133,7 +161,9 @@ class JobRecord(BaseModel):
     stage_attempts: dict[str, int] = Field(default_factory=dict)
     current_stage: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    started_at: datetime | None = None
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_error: str | None = None
     result: dict[str, Any] = Field(default_factory=dict)
     revision: int = 1
+    usage: UsageTotals = Field(default_factory=UsageTotals)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from datetime import datetime, timezone
 from typing import Any, Mapping
 
 import jsonschema
@@ -36,6 +37,7 @@ class OpenAICompatibleAgentBackend:
         max_retries: int = 2,
         retry_delay_seconds: float = 0.5,
         max_stage_seconds: int = 900,
+        max_output_tokens: int = 4096,
         session: Any = requests,
     ) -> None:
         self.api_key = api_key if api_key is not None else os.getenv("OPENMONTAGE_AGENT_API_KEY")
@@ -50,6 +52,7 @@ class OpenAICompatibleAgentBackend:
         self.max_retries = max_retries
         self.retry_delay_seconds = retry_delay_seconds
         self.max_stage_seconds = max_stage_seconds
+        self.max_output_tokens = max_output_tokens
         self.session = session
 
     def execute_stage(
@@ -71,6 +74,7 @@ class OpenAICompatibleAgentBackend:
             or self.max_retries < 0
             or self.retry_delay_seconds < 0
             or self.max_stage_seconds <= 0
+            or self.max_output_tokens <= 0
         ):
             raise AgentBackendError("Agent backend limits must be non-negative, with positive timeout and turns")
 
@@ -86,7 +90,25 @@ class OpenAICompatibleAgentBackend:
             },
         ]
         tool_calls_used = 0
-        stage_deadline = time.monotonic() + self.max_stage_seconds
+        budget = getattr(getattr(context.job, "request", None), "budget", None)
+        usage = {
+            "model_calls": 0, "input_tokens": 0, "output_tokens": 0,
+            "estimated_input_tokens": 0, "reported_cost_usd": 0.0,
+            "unpriced_calls": 0, "by_model": {},
+        }
+        job_usage = getattr(context.job, "usage", None)
+        base_calls = getattr(job_usage, "model_calls", 0)
+        base_input = max(getattr(job_usage, "input_tokens", 0), getattr(job_usage, "estimated_input_tokens", 0))
+        base_output = max(getattr(job_usage, "output_tokens", 0), getattr(job_usage, "estimated_output_tokens", 0))
+        base_cost = getattr(job_usage, "reported_cost_usd", 0.0)
+        job_remaining = getattr(budget, "max_runtime_seconds", self.max_stage_seconds)
+        started_at = getattr(context.job, "started_at", None)
+        if started_at is not None:
+            elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
+            job_remaining = max(0, job_remaining - elapsed)
+        if job_remaining <= 0:
+            raise AgentBackendError("Job exceeded its wall-clock runtime budget")
+        stage_deadline = time.monotonic() + min(self.max_stage_seconds, job_remaining)
 
         for _turn in range(self.max_turns):
             remaining = stage_deadline - time.monotonic()
@@ -94,7 +116,89 @@ class OpenAICompatibleAgentBackend:
                 raise AgentBackendError(
                     f"Stage exceeded its {self.max_stage_seconds}-second execution budget"
                 )
-            response = self._chat(messages, tool_specs, timeout_seconds=min(self.timeout_seconds, max(1, remaining)))
+            input_estimate = max(1, sum(len(str(message.get("content", ""))) for message in messages) // 4)
+            if budget is not None:
+                if base_calls + usage["model_calls"] >= budget.max_model_calls:
+                    raise AgentBackendError("Job exceeded its model-call budget")
+                if base_input + usage["estimated_input_tokens"] + input_estimate > budget.max_input_tokens:
+                    raise AgentBackendError("Job would exceed its estimated input-token budget")
+                output_remaining = budget.max_output_tokens - base_output - max(usage["output_tokens"], usage.get("estimated_output_tokens", 0))
+                if output_remaining <= 0:
+                    raise AgentBackendError("Job exhausted its output-token budget")
+            else:
+                output_remaining = self.max_output_tokens
+            request_output_limit = min(self.max_output_tokens, output_remaining)
+            response = self._chat(
+                messages, tool_specs,
+                timeout_seconds=min(self.timeout_seconds, max(1, remaining)),
+                max_tokens=request_output_limit,
+            )
+            usage["model_calls"] += 1
+            usage["estimated_input_tokens"] += input_estimate
+            provider_usage = response.get("usage")
+            if isinstance(provider_usage, dict):
+                input_count = provider_usage.get("prompt_tokens", provider_usage.get("input_tokens"))
+                output_count = provider_usage.get("completion_tokens", provider_usage.get("output_tokens"))
+                if isinstance(input_count, int) and input_count >= 0:
+                    usage["input_tokens"] += input_count
+                if isinstance(output_count, int) and output_count >= 0:
+                    usage["output_tokens"] += output_count
+                reported_cost = provider_usage.get("cost")
+                if isinstance(reported_cost, (int, float)) and not isinstance(reported_cost, bool) and reported_cost >= 0:
+                    usage["reported_cost_usd"] += float(reported_cost)
+                else:
+                    usage["unpriced_calls"] += 1
+            else:
+                usage["unpriced_calls"] += 1
+            if not isinstance(provider_usage, dict) or not isinstance(provider_usage.get("completion_tokens", provider_usage.get("output_tokens")), int):
+                response_text = json.dumps(response.get("choices", []), ensure_ascii=False, default=str)
+                usage["estimated_output_tokens"] = usage.get("estimated_output_tokens", 0) + max(1, len(response_text) // 4)
+            model_bucket = usage["by_model"].setdefault(self.model or "unknown", {
+                "calls": 0, "input_tokens": 0, "output_tokens": 0, "reported_cost_usd": 0.0
+            })
+            model_bucket["calls"] += 1
+            model_bucket["input_tokens"] += provider_usage.get("prompt_tokens", provider_usage.get("input_tokens", 0)) if isinstance(provider_usage, dict) and isinstance(provider_usage.get("prompt_tokens", provider_usage.get("input_tokens", 0)), int) else 0
+            model_bucket["output_tokens"] += provider_usage.get("completion_tokens", provider_usage.get("output_tokens", 0)) if isinstance(provider_usage, dict) and isinstance(provider_usage.get("completion_tokens", provider_usage.get("output_tokens", 0)), int) else 0
+            model_bucket["reported_cost_usd"] += float(provider_usage.get("cost", 0) or 0) if isinstance(provider_usage, dict) and isinstance(provider_usage.get("cost", 0), (int, float)) else 0.0
+            input_count = provider_usage.get("prompt_tokens", provider_usage.get("input_tokens", 0)) if isinstance(provider_usage, dict) else 0
+            output_count = provider_usage.get("completion_tokens", provider_usage.get("output_tokens", 0)) if isinstance(provider_usage, dict) else 0
+            reported_cost = provider_usage.get("cost") if isinstance(provider_usage, dict) else None
+            estimated_output = 0
+            if not isinstance(output_count, int):
+                response_text = json.dumps(response.get("choices", []), ensure_ascii=False, default=str)
+                estimated_output = max(1, len(response_text) // 4)
+            call_delta = {
+                "model_calls": 1,
+                "input_tokens": input_count if isinstance(input_count, int) and input_count >= 0 else 0,
+                "estimated_input_tokens": input_estimate,
+                "output_tokens": output_count if isinstance(output_count, int) and output_count >= 0 else 0,
+                "estimated_output_tokens": estimated_output,
+                "reported_cost_usd": float(reported_cost) if isinstance(reported_cost, (int, float)) and not isinstance(reported_cost, bool) and reported_cost >= 0 else 0.0,
+                "unpriced_calls": 0 if isinstance(reported_cost, (int, float)) and not isinstance(reported_cost, bool) and reported_cost >= 0 else 1,
+                "by_model": {self.model or "unknown": {
+                    "calls": 1,
+                    "input_tokens": input_count if isinstance(input_count, int) and input_count >= 0 else 0,
+                    "output_tokens": output_count if isinstance(output_count, int) and output_count >= 0 else 0,
+                    "reported_cost_usd": float(reported_cost) if isinstance(reported_cost, (int, float)) and not isinstance(reported_cost, bool) and reported_cost >= 0 else 0.0,
+                }},
+            }
+            callback = getattr(context, "usage_callback", None)
+            if callable(callback):
+                callback(call_delta)
+            if budget is not None:
+                if base_input + usage["input_tokens"] > budget.max_input_tokens:
+                    raise AgentBackendError("Job exceeded its reported input-token budget")
+                if base_output + max(usage["output_tokens"], usage.get("estimated_output_tokens", 0)) > budget.max_output_tokens:
+                    raise AgentBackendError("Job exceeded its output-token budget")
+                if budget.max_cost_usd is not None:
+                    if base_cost + usage["reported_cost_usd"] >= budget.max_cost_usd:
+                        raise AgentBackendError("Job has exhausted its provider-reported cost budget")
+                    if usage["unpriced_calls"]:
+                        raise AgentBackendError(
+                            "Cannot enforce max_cost_usd: provider did not report cost for a model call"
+                        )
+                    if base_cost + usage["reported_cost_usd"] > budget.max_cost_usd:
+                        raise AgentBackendError("Job exceeded its provider-reported cost budget")
             choice = self._first_choice(response)
             message = choice.get("message") or {}
             calls = message.get("tool_calls") or []
@@ -112,7 +216,8 @@ class OpenAICompatibleAgentBackend:
             content = message.get("content")
             if not isinstance(content, str) or not content.strip():
                 raise AgentBackendError("Model returned no final stage result")
-            return self._parse_stage_result(content, context)
+            result = self._parse_stage_result(content, context)
+            return result
 
         raise AgentBackendError(
             f"Agent did not finish within {self.max_turns} model turns"
@@ -124,6 +229,7 @@ class OpenAICompatibleAgentBackend:
         tool_specs: list[dict[str, Any]],
         *,
         timeout_seconds: float | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -131,6 +237,8 @@ class OpenAICompatibleAgentBackend:
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
         }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
         if tool_specs:
             payload["tools"] = tool_specs
             payload["tool_choice"] = "auto"

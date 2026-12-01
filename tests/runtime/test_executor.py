@@ -263,3 +263,59 @@ def test_agent_stage_executor_fails_closed_for_missing_required_tool(
 
     with pytest.raises(StageExecutionError, match="required available tools"):
         executor.execute(context)
+
+
+
+def test_stage_usage_is_persisted_on_job(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+
+    class UsageExecutor:
+        def execute(self, context):
+            context.usage_callback({
+                "model_calls": 2,
+                "input_tokens": 100,
+                "estimated_input_tokens": 90,
+                "output_tokens": 40,
+                "estimated_output_tokens": 35,
+                "reported_cost_usd": 0.003,
+                "unpriced_calls": 0,
+                "by_model": {"test-model": {
+                    "calls": 2, "input_tokens": 100,
+                    "output_tokens": 40, "reported_cost_usd": 0.003,
+                }},
+            })
+            return StageResult(artifacts={"research_brief": {"topic": "test"}})
+
+    engine = StageExecutionEngine(runtime, UsageExecutor(), projects_dir=projects_dir)
+    completed = engine.run_job(job.job_id)
+
+    assert completed.usage.model_calls == 2
+    assert completed.usage.input_tokens == 100
+    assert completed.usage.estimated_input_tokens == 90
+    assert completed.usage.output_tokens == 40
+    assert completed.usage.reported_cost_usd == 0.003
+    assert completed.usage.by_model["test-model"]["calls"] == 2
+    assert runtime.get_job(job.job_id).usage.model_calls == 2
+
+
+def test_usage_is_persisted_even_when_stage_fails(runtime_job, monkeypatch):
+    runtime, job, projects_dir = runtime_job
+    _patch_checkpoints(monkeypatch)
+
+    class FailingUsageExecutor:
+        def execute(self, context):
+            context.usage_callback({
+                "model_calls": 1, "input_tokens": 12,
+                "estimated_input_tokens": 10, "output_tokens": 4,
+                "estimated_output_tokens": 3, "reported_cost_usd": 0.001,
+                "unpriced_calls": 0, "by_model": {},
+            })
+            raise RuntimeError("budget stopped the stage")
+
+    engine = StageExecutionEngine(runtime, FailingUsageExecutor(), projects_dir=projects_dir)
+    failed = engine.run_job(job.job_id)
+
+    assert failed.status == JobStatus.FAILED
+    assert failed.usage.model_calls == 1
+    assert failed.usage.reported_cost_usd == 0.001

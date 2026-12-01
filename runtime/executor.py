@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
 
 from lib.checkpoint import read_checkpoint, write_checkpoint
 from lib.paths import PROJECTS_DIR, REPO_ROOT
@@ -35,6 +35,7 @@ class StageContext:
     user_input: dict[str, Any]
     prior_artifacts: dict[str, Any]
     pipeline_manifest: dict[str, Any]
+    usage_callback: Callable[[dict[str, Any]], None] | None = None
 
 
 @dataclass
@@ -180,9 +181,14 @@ class StageExecutionEngine:
             artifacts = self._completed_artifacts(job)
             job.status = JobStatus.RUNNING
             job.last_error = None
+            if job.started_at is None:
+                job.started_at = datetime.now(timezone.utc)
             self._save(job)
 
             for stage in job.plan.stages:
+                elapsed_seconds = (datetime.now(timezone.utc) - (job.started_at or job.created_at)).total_seconds()
+                if elapsed_seconds > job.request.budget.max_runtime_seconds:
+                    raise StageExecutionError("Job exceeded its wall-clock runtime budget")
                 active_stage = stage
                 checkpoint = self._job_checkpoint(job, stage.name)
                 if checkpoint and checkpoint.get("status") == "completed":
@@ -220,8 +226,12 @@ class StageExecutionEngine:
                     user_input=dict(job.request.input),
                     prior_artifacts=dict(artifacts),
                     pipeline_manifest=manifest,
+                    usage_callback=lambda delta: self._record_usage(job, delta),
                 )
                 result = self.executor.execute(context)
+                elapsed_seconds = (datetime.now(timezone.utc) - (job.started_at or job.created_at)).total_seconds()
+                if elapsed_seconds > job.request.budget.max_runtime_seconds:
+                    raise StageExecutionError("Job exceeded its wall-clock runtime budget")
                 if not isinstance(result, StageResult):
                     raise StageExecutionError(
                         f"Executor returned {type(result).__name__}; expected StageResult"
@@ -391,6 +401,24 @@ class StageExecutionEngine:
             if checkpoint and checkpoint.get("status") == "completed":
                 artifacts.update(checkpoint.get("artifacts", {}))
         return artifacts
+
+    def _record_usage(self, job: JobRecord, delta: dict[str, Any]) -> None:
+        """Persist one provider-call usage delta immediately, including failed stages."""
+        job.usage.model_calls += int(delta.get("model_calls", 0))
+        job.usage.input_tokens += int(delta.get("input_tokens", 0))
+        job.usage.estimated_input_tokens += int(delta.get("estimated_input_tokens", 0))
+        job.usage.output_tokens += int(delta.get("output_tokens", 0))
+        job.usage.estimated_output_tokens += int(delta.get("estimated_output_tokens", 0))
+        job.usage.reported_cost_usd += float(delta.get("reported_cost_usd", 0.0))
+        job.usage.unpriced_calls += int(delta.get("unpriced_calls", 0))
+        for model_name, model_usage in delta.get("by_model", {}).items():
+            current = job.usage.by_model.setdefault(model_name, {
+                "calls": 0, "input_tokens": 0, "output_tokens": 0,
+                "reported_cost_usd": 0.0,
+            })
+            for key in current:
+                current[key] = current.get(key, 0) + model_usage.get(key, 0)
+        self._save(job)
 
     def _save(self, job: JobRecord) -> None:
         job.updated_at = datetime.now(timezone.utc)

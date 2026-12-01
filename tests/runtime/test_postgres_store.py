@@ -89,7 +89,8 @@ def make_record(job_id="job_pg_001"):
     )
 
 
-def test_postgres_store_requires_explicit_dsn():
+def test_postgres_store_requires_explicit_dsn(monkeypatch):
+    monkeypatch.delenv("OPENMONTAGE_DATABASE_URL", raising=False)
     with pytest.raises(ValueError, match="OPENMONTAGE_DATABASE_URL"):
         PostgresJobStore(dsn="")
 
