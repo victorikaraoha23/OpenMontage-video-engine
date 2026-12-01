@@ -103,6 +103,8 @@ class UpstashRedisQueue:
             raise ValueError(
                 "Set OPENMONTAGE_REDIS_REST_URL and OPENMONTAGE_REDIS_REST_TOKEN"
             )
+        if not self.url.startswith("https://"):
+            raise ValueError("Upstash REST URL must use HTTPS to protect the bearer token")
         if not namespace or any(ch.isspace() for ch in namespace):
             raise ValueError("namespace must be a non-empty Redis key prefix")
         if timeout_seconds <= 0:

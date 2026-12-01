@@ -85,3 +85,12 @@ def test_upstash_queue_wraps_http_errors_without_leaking_token():
         assert "Timeout" in str(exc)
     else:
         raise AssertionError("HTTP error should be surfaced")
+
+
+def test_upstash_queue_rejects_insecure_http_url():
+    try:
+        UpstashRedisQueue(url="http://redis.example.com", token="secret")
+    except ValueError as exc:
+        assert "HTTPS" in str(exc)
+    else:
+        raise AssertionError("insecure HTTP URLs must be rejected")
