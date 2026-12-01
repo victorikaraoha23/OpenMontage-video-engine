@@ -214,3 +214,67 @@ def test_backend_rejects_unexpected_final_result_fields(context):
 
     with pytest.raises(AgentBackendError, match="exactly artifacts"):
         backend.execute_stage(context, instructions="", tools={})
+
+
+def test_backend_retries_transient_provider_status_before_tool_execution(context, monkeypatch):
+    import schemas.artifacts
+    monkeypatch.setattr(schemas.artifacts, "validate_artifact", lambda name, data: None)
+    class StatusResponse(FakeResponse):
+        def __init__(self, payload, status_code):
+            super().__init__(payload)
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                import requests
+                raise requests.HTTPError(f"HTTP {self.status_code}")
+
+    class RetrySession:
+        def __init__(self):
+            self.calls = 0
+
+        def post(self, url, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return StatusResponse({}, 503)
+            return StatusResponse(_final_response(), 200)
+
+    session = RetrySession()
+    backend = OpenAICompatibleAgentBackend(api_key="test-key", model="test-model", session=session, max_retries=1, retry_delay_seconds=0)
+    result = backend.execute_stage(context, instructions="", tools={})
+    assert isinstance(result, StageResult)
+    assert session.calls == 2
+
+
+def test_backend_does_not_retry_permanent_provider_error(context):
+    class StatusResponse(FakeResponse):
+        status_code = 400
+        def raise_for_status(self):
+            import requests
+            raise requests.HTTPError("HTTP 400")
+
+    class PermanentFailureSession:
+        calls = 0
+        def post(self, url, **kwargs):
+            self.calls += 1
+            return StatusResponse({})
+
+    session = PermanentFailureSession()
+    backend = OpenAICompatibleAgentBackend(api_key="test-key", model="test-model", session=session, max_retries=3, retry_delay_seconds=0)
+    with pytest.raises(AgentBackendError, match="provider request failed"):
+        backend.execute_stage(context, instructions="", tools={})
+    assert session.calls == 1
+
+
+def test_backend_enforces_stage_execution_budget(context, monkeypatch):
+    import runtime.agent_backend as backend_module
+    ticks = iter([10.0, 12.0])
+    monkeypatch.setattr(backend_module.time, "monotonic", lambda: next(ticks))
+    session = FakeSession([_final_response()])
+    backend = OpenAICompatibleAgentBackend(
+        api_key="test-key", model="test-model", session=session,
+        max_stage_seconds=1, max_retries=0,
+    )
+    with pytest.raises(AgentBackendError, match="execution budget"):
+        backend.execute_stage(context, instructions="", tools={})
+    assert session.calls == []
