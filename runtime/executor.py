@@ -210,6 +210,9 @@ class StageExecutionEngine:
                 job.stage_statuses[stage.name] = StageStatus.RUNNING
                 self._save(job)
 
+                job.stage_attempts[stage.name] = job.stage_attempts.get(stage.name, 0) + 1
+                self._save(job)
+
                 context = StageContext(
                     job=job,
                     stage=stage,
@@ -250,6 +253,7 @@ class StageExecutionEngine:
                 metadata = {
                     **result.metadata,
                     "runtime_job_id": job.job_id,
+                    "stage_attempt": job.stage_attempts.get(stage.name, 1),
                     "stage_summary": result.summary,
                     "request_mode": job.request.mode,
                 }
@@ -300,7 +304,11 @@ class StageExecutionEngine:
                         {},
                         pipeline_type=job.request.pipeline_type,
                         error=str(exc),
-                        metadata={"runtime_job_id": job.job_id},
+                        metadata={
+                            "runtime_job_id": job.job_id,
+                            "stage_attempt": job.stage_attempts.get(active_stage.name, 0),
+                            "failure_type": type(exc).__name__,
+                        },
                     )
                 except Exception:
                     pass
