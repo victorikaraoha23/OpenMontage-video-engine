@@ -432,3 +432,77 @@ Before connecting n8n, validate delivery against a controlled HTTPS receiver and
 verify the signature over the raw request bytes. Confirm that a 2xx response is
 acknowledged, a non-2xx response is retried, and duplicate event IDs are handled
 idempotently by the receiver. Do not disable TLS verification for this test.
+
+
+## Production process entrypoints
+
+The runtime is operated as four independent long-running processes. Keep them
+on a trusted private network; expose only the API through a TLS-terminating
+reverse proxy. Each process reads the same dedicated OpenMontage database and
+its own required credentials from the deployment secret manager.
+
+1. **API:** `uvicorn runtime.api:create_app --factory --host 0.0.0.0 --port 8000`
+2. **Queue dispatcher:** `python -m runtime.dispatcher_worker`
+3. **Execution worker:** `python -m runtime.execution_worker`
+4. **Webhook delivery:** `python -m runtime.webhook_worker`
+
+Apply migrations as a separate release task before starting or upgrading any
+process:
+
+    python -c "from runtime import PostgresJobStore; PostgresJobStore().initialize()"
+
+The API does not automatically run migrations. The dispatcher and execution
+worker also do not run DDL at startup; they fail visibly if the schema or
+credentials are unavailable. This keeps schema changes explicit and avoids
+concurrent startup migrations when several worker replicas launch together.
+
+### Process environment
+
+| Variable | API | Dispatcher | Execution worker | Webhook worker |
+| --- | --- | --- | --- | --- |
+| `OPENMONTAGE_DATABASE_URL` | required | required | required | required |
+| `OPENMONTAGE_API_KEY` | required | — | — | — |
+| `OPENMONTAGE_REDIS_REST_URL` | — | required | required | — |
+| `OPENMONTAGE_REDIS_REST_TOKEN` | — | required | required | — |
+| `OPENMONTAGE_AGENT_API_KEY` | approval execution only | — | required before model work | — |
+| `OPENMONTAGE_AGENT_MODEL` | approval execution only | — | required before model work | — |
+| `OPENMONTAGE_AGENT_BASE_URL` | optional | — | optional | — |
+| `OPENMONTAGE_WEBHOOK_URL` | — | — | — | required |
+| `OPENMONTAGE_WEBHOOK_SECRET` | — | — | — | required |
+| `OPENMONTAGE_DISPATCH_POLL_SECONDS` | — | optional | — | — |
+| `OPENMONTAGE_WORKER_POLL_SECONDS` | — | — | optional | — |
+| `OPENMONTAGE_WORKER_LEASE_SECONDS` | — | — | optional | — |
+| `OPENMONTAGE_WORKER_MAX_ATTEMPTS` | — | — | optional | — |
+| `OPENMONTAGE_WORKER_RETRY_SECONDS` | — | — | optional | — |
+| `OPENMONTAGE_WEBHOOK_POLL_SECONDS` | — | — | — | optional |
+| `OPENMONTAGE_LOG_LEVEL` | optional | optional | optional | optional |
+
+The execution worker can start without contacting the model provider, but a
+job that reaches an AI-backed stage will fail closed until its API key and
+model are configured. Keep the database DSN, Upstash REST token, model API key,
+API bearer key, and webhook signing secret in the host's secret manager; never
+put them in images, source control, n8n workflow exports, or logs.
+
+### Release and startup order
+
+1. Provision the dedicated Neon database and a **separate** Upstash Redis
+   database for OpenMontage. Never reuse another application's Redis.
+2. Install the project runtime dependencies and configure secrets on the
+   private service hosts.
+3. Run the migration command once as a release task and verify it exits zero.
+4. Start the queue dispatcher and execution worker; start the webhook worker
+   when an HTTPS n8n receiver and signing secret are configured.
+5. Start the API behind HTTPS and submit a low-risk test request only after
+   provider credentials and a test pipeline are ready.
+6. Monitor process restarts, queue dead letters, PostgreSQL outbox backlog,
+   webhook retries/dead letters, and job terminal states.
+
+Run at least one dispatcher and one execution worker. Additional execution
+workers can be added horizontally; PostgreSQL optimistic revisions and Redis
+leases coordinate concurrent processing. The API's approval endpoint still
+resumes work synchronously in the API process, so do not expose human-review
+production workloads until approval is moved to a durable worker command.
+
+These entrypoints provide runnable process wiring, not a deployment. No cloud
+host, Upstash database, provider credential, webhook destination, or live
+video render is provisioned by this change.
