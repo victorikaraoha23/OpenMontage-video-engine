@@ -25,6 +25,7 @@ from runtime.postgres_store import JobConcurrencyError, OutboxEvent, PostgresJob
 from runtime.queue import JobLease, JobQueue, QueueError, UpstashRedisQueue
 from runtime.service import HeadlessRuntime
 from runtime.worker import QueueWorker
+from runtime.webhooks import WebhookDispatcher, WebhookEvent, signature_for, verify_signature
 
 __all__ = [
     "AgentBackend",
@@ -55,4 +56,8 @@ __all__ = [
     "StageStatus",
     "UsageTotals",
     "UpstashRedisQueue",
+    "WebhookDispatcher",
+    "WebhookEvent",
+    "signature_for",
+    "verify_signature",
 ]

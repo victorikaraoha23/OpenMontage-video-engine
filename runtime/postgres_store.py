@@ -17,6 +17,7 @@ from typing import Any, Callable, Protocol
 
 from runtime.models import JobRecord
 from runtime.store import JobAlreadyExists, JobNotFound, JobStoreError, _JOB_ID_RE
+from runtime.webhooks import WebhookEvent
 
 
 class JobConcurrencyError(JobStoreError):
@@ -83,12 +84,13 @@ class PostgresJobStore:
 
     def initialize(self) -> None:
         """Apply the idempotent base schema migration."""
-        migration = Path(__file__).with_name("migrations") / "0001_runtime.sql"
-        statements = [part.strip() for part in migration.read_text(encoding="utf-8").split(";") if part.strip()]
+        migrations = sorted(Path(__file__).with_name("migrations").glob("*.sql"))
         with self._connect() as connection:
             with connection.cursor() as cursor:
-                for statement in statements:
-                    cursor.execute(statement)
+                for migration in migrations:
+                    statements = [part.strip() for part in migration.read_text(encoding="utf-8").split(";") if part.strip()]
+                    for statement in statements:
+                        cursor.execute(statement)
 
     def create(self, record: JobRecord) -> None:
         self._validate_job_id(record.job_id)
@@ -109,6 +111,7 @@ class PostgresJobStore:
                            VALUES (%s, %s, %s::jsonb)""",
                         ("job.queued", record.job_id, json.dumps({"job_id": record.job_id})),
                     )
+                    self._insert_webhook_event(cursor, record, "job.queued")
         except Exception as exc:
             if self._is_unique_violation(exc):
                 raise JobAlreadyExists(f"Job already exists: {record.job_id}") from exc
@@ -133,6 +136,18 @@ class PostgresJobStore:
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
+                    "SELECT record FROM openmontage_jobs WHERE job_id = %s FOR UPDATE",
+                    (record.job_id,),
+                )
+                previous_row = cursor.fetchone()
+                if previous_row is None:
+                    raise JobNotFound(f"Job not found: {record.job_id}")
+                previous = self._decode_record(previous_row[0])
+                if previous.revision != expected_revision:
+                    raise JobConcurrencyError(
+                        f"Job {record.job_id} changed since revision {expected_revision}"
+                    )
+                cursor.execute(
                     """UPDATE openmontage_jobs
                        SET project_id = %s, status = %s, revision = %s,
                            updated_at = %s, record = %s::jsonb
@@ -141,12 +156,127 @@ class PostgresJobStore:
                      record.updated_at, payload, record.job_id, expected_revision),
                 )
                 if cursor.rowcount == 0:
-                    cursor.execute("SELECT 1 FROM openmontage_jobs WHERE job_id = %s", (record.job_id,))
-                    if cursor.fetchone() is None:
-                        raise JobNotFound(f"Job not found: {record.job_id}")
                     raise JobConcurrencyError(
                         f"Job {record.job_id} changed since revision {expected_revision}"
                     )
+                state_changed = (
+                    previous.status != record.status
+                    or previous.current_stage != record.current_stage
+                    or previous.stage_statuses != record.stage_statuses
+                    or previous.result != record.result
+                    or previous.last_error != record.last_error
+                )
+                if state_changed:
+                    self._insert_webhook_event(cursor, record, self._event_type(record))
+
+    @staticmethod
+    def _event_type(record: JobRecord) -> str:
+        return {
+            "queued": "job.queued",
+            "planning": "job.started",
+            "running": "job.progress",
+            "awaiting_approval": "job.awaiting_approval",
+            "completed": "job.completed",
+            "failed": "job.failed",
+            "cancelled": "job.cancelled",
+        }.get(record.status.value, "job.updated")
+
+    @staticmethod
+    def _insert_webhook_event(cursor: Any, record: JobRecord, event_type: str) -> None:
+        event_id = str(uuid.uuid4())
+        payload = {
+            "id": event_id,
+            "type": event_type,
+            "created_at": record.updated_at.isoformat(),
+            "data": {
+                "job_id": record.job_id,
+                "project_id": record.project_id,
+                "status": record.status.value,
+                "revision": record.revision,
+                "current_stage": record.current_stage,
+                "stage_statuses": {key: value.value for key, value in record.stage_statuses.items()},
+                "result": record.result,
+                "usage": record.usage.model_dump(mode="json"),
+                "error": record.last_error,
+            },
+        }
+        cursor.execute(
+            """INSERT INTO openmontage_webhook_outbox
+               (event_id, job_id, event_type, payload)
+               VALUES (%s::uuid, %s, %s, %s::jsonb)""",
+            (event_id, record.job_id, event_type, json.dumps(payload)),
+        )
+
+    def claim_webhook_events(self, *, limit: int = 25, lease_seconds: int = 60) -> list[WebhookEvent]:
+        if limit < 1 or lease_seconds < 1:
+            raise ValueError("limit and lease_seconds must be at least 1")
+        lock_token = str(uuid.uuid4())
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """WITH picked AS (
+                           SELECT event_id FROM openmontage_webhook_outbox
+                           WHERE delivered_at IS NULL AND dead_lettered_at IS NULL
+                             AND available_at <= NOW()
+                             AND (locked_until IS NULL OR locked_until < NOW())
+                           ORDER BY created_at, event_id
+                           LIMIT %s FOR UPDATE SKIP LOCKED
+                       )
+                       UPDATE openmontage_webhook_outbox AS events
+                       SET locked_until = NOW() + (%s * INTERVAL '1 second'),
+                           lock_token = %s::uuid, attempts = events.attempts + 1
+                       FROM picked WHERE events.event_id = picked.event_id
+                       RETURNING events.event_id::text, events.job_id, events.event_type,
+                                 events.payload, events.attempts, events.lock_token::text""",
+                    (limit, lease_seconds, lock_token),
+                )
+                rows = cursor.fetchall()
+        result = []
+        for row in rows:
+            payload = row[3]
+            if isinstance(payload, str):
+                payload = json.loads(payload)
+            result.append(WebhookEvent(str(row[0]), str(row[1]), str(row[2]), payload, int(row[4]), str(row[5])))
+        return result
+
+    def mark_webhook_delivered(self, event: WebhookEvent) -> bool:
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE openmontage_webhook_outbox
+                       SET delivered_at = NOW(), locked_until = NULL,
+                           lock_token = NULL, last_error = NULL
+                       WHERE event_id = %s::uuid AND lock_token = %s::uuid
+                         AND delivered_at IS NULL AND dead_lettered_at IS NULL""",
+                    (event.event_id, event.lock_token),
+                )
+                return cursor.rowcount == 1
+
+    def retry_webhook(self, event: WebhookEvent, *, available_at: datetime, error: str) -> bool:
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE openmontage_webhook_outbox
+                       SET available_at = %s, locked_until = NULL,
+                           lock_token = NULL, last_error = %s
+                       WHERE event_id = %s::uuid AND lock_token = %s::uuid
+                         AND delivered_at IS NULL AND dead_lettered_at IS NULL""",
+                    (available_at, error[:2000], event.event_id, event.lock_token),
+                )
+                return cursor.rowcount == 1
+
+    def dead_letter_webhook(self, event: WebhookEvent, *, error: str) -> bool:
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE openmontage_webhook_outbox
+                       SET dead_lettered_at = NOW(), locked_until = NULL,
+                           lock_token = NULL, last_error = %s
+                       WHERE event_id = %s::uuid AND lock_token = %s::uuid
+                         AND delivered_at IS NULL AND dead_lettered_at IS NULL""",
+                    (error[:2000], event.event_id, event.lock_token),
+                )
+                return cursor.rowcount == 1
 
     def exists(self, job_id: str) -> bool:
         self._validate_job_id(job_id)

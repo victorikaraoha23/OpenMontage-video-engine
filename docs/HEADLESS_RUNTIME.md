@@ -137,9 +137,8 @@ multiple distributed workers.
 
 Remaining milestones:
 
-1. Add signed progress/completion webhooks for n8n.
-2. Add durable cancellation and asynchronous approval/resume commands.
-3. Add end-to-end pipeline tests that produce and render a real short video.
+1. Add durable cancellation and asynchronous approval/resume commands.
+2. Add end-to-end pipeline tests that produce and render a real short video.
 
 This milestone does not yet run the full OpenMontage creative pipeline
 end-to-end or render a video.
@@ -358,5 +357,64 @@ initial endpoint is suitable for controlled integration testing, not a claim
 of production-grade asynchronous approval dispatch.
 
 Cancellation is not exposed yet: the worker/queue lifecycle does not currently
-have a durable cancellation command and state-transition protocol. Signed
-progress/completion webhooks are a separate next step.
+have a durable cancellation command and state-transition protocol.
+
+## Signed progress and completion webhooks
+
+Every durable job creation and meaningful state transition writes a webhook
+event in the same PostgreSQL transaction as the job record. Usage-only
+revisions do not create webhook traffic. Events include job ID, project ID,
+status, revision, current stage, stage statuses, result, usage totals, and
+error when present.
+
+The webhook outbox is separate from the Redis dispatch outbox. This prevents
+webhook delivery from interfering with worker queue delivery. Its leases use
+PostgreSQL row locking and SKIP LOCKED, and acknowledgements/retries are
+guarded by a per-claim lock token. Event types are job.queued, job.started,
+job.progress, job.awaiting_approval, job.completed, job.failed, and
+job.cancelled.
+
+### Configuration
+
+Configure these values in the dedicated webhook-delivery worker environment:
+
+- OPENMONTAGE_WEBHOOK_URL — HTTPS n8n Webhook URL. HTTP destinations and
+  redirects are not followed.
+- OPENMONTAGE_WEBHOOK_SECRET — random secret with at least 32 characters.
+  Store it as an n8n credential too; never put it in a workflow export.
+- Optional OPENMONTAGE_WEBHOOK_POLL_SECONDS — polling interval, default 2.
+
+The new webhook table is defined in runtime/migrations/0002_webhook_outbox.sql.
+Apply migrations with PostgresJobStore.initialize() (which now applies all
+ordered SQL migrations) before deploying code that writes webhook events.
+Then run the independent delivery process:
+
+    python -m runtime.webhook_worker
+
+Run one or more instances; PostgreSQL leases coordinate concurrent workers.
+The worker retries delivery with capped exponential backoff and moves events
+to a dead-letter state after 12 failed attempts by default. The database keeps
+the last error for operational inspection. The worker intentionally avoids
+logging request bodies, signatures, webhook URLs, or secrets.
+
+### Signature contract
+
+The dispatcher sends the exact JSON bytes it signs. Headers:
+
+- X-OpenMontage-Event-Id — stable event ID; use it to deduplicate deliveries.
+- X-OpenMontage-Event — event type, e.g. job.completed.
+- X-OpenMontage-Timestamp — Unix timestamp in seconds.
+- X-OpenMontage-Signature — t=<timestamp>,v1=<hex HMAC-SHA256>.
+
+The signature is HMAC-SHA256 over the UTF-8 bytes of
+<timestamp>.<raw-request-body>. Receivers must verify against the raw body
+before parsing JSON and reject timestamps more than five minutes from their
+current time. Delivery is at-least-once: receivers must persist event IDs and
+ignore duplicates. A successful HTTP 2xx response acknowledges the event;
+non-2xx responses, timeouts, and network errors are retried.
+
+Suggested n8n flow: Webhook trigger -> signature verification Code node ->
+deduplicate by X-OpenMontage-Event-Id in durable storage -> route on
+X-OpenMontage-Event -> continue the relevant workflow. Do not treat webhook
+arrival order as a guarantee; compare the job revision field and ignore
+older revisions if events arrive out of order.

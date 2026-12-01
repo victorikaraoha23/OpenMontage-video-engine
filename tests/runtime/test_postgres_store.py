@@ -103,9 +103,10 @@ def test_postgres_create_writes_job_and_outbox_in_same_transaction():
     store.create(record)
 
     assert connection.committed is True
-    assert len(connection.statements) == 2
+    assert len(connection.statements) == 3
     assert "INSERT INTO openmontage_jobs" in connection.statements[0][0]
     assert "INSERT INTO openmontage_outbox" in connection.statements[1][0]
+    assert "INSERT INTO openmontage_webhook_outbox" in connection.statements[2][0]
     outbox_payload = json.loads(connection.statements[1][1][2])
     assert outbox_payload == {"job_id": record.job_id}
 
@@ -144,20 +145,36 @@ def test_postgres_get_missing_job():
 
 
 def test_postgres_save_uses_optimistic_revision_check():
-    connection = FakeConnection(update_rowcount=1)
+    previous = make_record()
+    connection = FakeConnection(one=(previous.model_dump(mode="json"),), update_rowcount=1)
     store = PostgresJobStore(connection_factory=lambda: connection)
     record = make_record()
     record.revision = 2
+    record.status = JobStatus.RUNNING
+    record.current_stage = "smoke"
 
     store.save(record)
 
-    query, params = connection.statements[0]
+    query, params = connection.statements[1]
     assert "WHERE job_id = %s AND revision = %s" in query
     assert params[-1] == 1
+    assert "INSERT INTO openmontage_webhook_outbox" in connection.statements[2][0]
+
+
+def test_postgres_save_does_not_emit_webhook_for_usage_only_revision():
+    previous = make_record()
+    connection = FakeConnection(one=(previous.model_dump(mode="json"),), update_rowcount=1)
+    store = PostgresJobStore(connection_factory=lambda: connection)
+    record = make_record()
+    record.revision = 2
+    record.usage.model_calls = 1
+    store.save(record)
+    assert not any("INSERT INTO openmontage_webhook_outbox" in query for query, _ in connection.statements)
 
 
 def test_postgres_save_detects_stale_revision():
-    connection = FakeConnection(update_rowcount=0, exists_row=(1,))
+    previous = make_record()
+    connection = FakeConnection(one=(previous.model_dump(mode="json"),), update_rowcount=0)
     store = PostgresJobStore(connection_factory=lambda: connection)
     record = make_record()
     record.revision = 2
@@ -195,3 +212,27 @@ def test_postgres_initialize_runs_schema_statements():
     store.initialize()
     assert any("CREATE TABLE IF NOT EXISTS openmontage_jobs" in q for q, _ in connection.statements)
     assert any("CREATE TABLE IF NOT EXISTS openmontage_outbox" in q for q, _ in connection.statements)
+    assert any("CREATE TABLE IF NOT EXISTS openmontage_webhook_outbox" in q for q, _ in connection.statements)
+
+
+def test_postgres_webhook_claim_ack_retry_and_dead_letter():
+    payload = {"id": "event-1", "type": "job.completed", "data": {"job_id": "job_pg_001"}}
+    connection = FakeConnection(all_rows=[("event-1", "job_pg_001", "job.completed", payload, 2, "lease-token")])
+    store = PostgresJobStore(connection_factory=lambda: connection)
+    events = store.claim_webhook_events(limit=3, lease_seconds=40)
+    assert len(events) == 1
+    assert events[0].event_type == "job.completed"
+    assert events[0].payload == payload
+    assert "FOR UPDATE SKIP LOCKED" in connection.statements[0][0]
+    event = events[0]
+    assert store.mark_webhook_delivered(event)
+    assert "lock_token = %s::uuid" in connection.statements[1][0]
+    assert store.retry_webhook(event, available_at=make_record().updated_at, error="retry")
+    assert store.dead_letter_webhook(event, error="exhausted")
+    assert "dead_lettered_at = NOW()" in connection.statements[3][0]
+
+
+def test_postgres_event_type_tracks_job_status():
+    record = make_record()
+    record.status = JobStatus.COMPLETED
+    assert PostgresJobStore._event_type(record) == "job.completed"
