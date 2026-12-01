@@ -39,6 +39,42 @@ agent frameworks. The backend is an explicit dependency: no fake/default
 agent is silently substituted. The backend must still validate tool-call
 arguments against each tool's input_schema and return schema-valid artifacts.
 
+## Concrete AI backend
+
+`OpenAICompatibleAgentBackend` implements the agent inference/tool loop using
+the OpenAI-compatible Chat Completions API. It can target OpenRouter, another
+compatible hosted endpoint, or a local compatible server. The default base
+URL is OpenRouter; the API key and model are always explicit configuration.
+
+Configure these environment variables in the worker environment (never commit
+secrets):
+
+- `OPENMONTAGE_AGENT_API_KEY` — provider API key or local endpoint token.
+- `OPENMONTAGE_AGENT_MODEL` — exact model identifier supported by that endpoint.
+- `OPENMONTAGE_AGENT_BASE_URL` — optional; defaults to
+  `https://openrouter.ai/api/v1`.
+
+Example wiring:
+
+    from runtime import (
+        AgentStageExecutor,
+        HeadlessRuntime,
+        OpenAICompatibleAgentBackend,
+        StageExecutionEngine,
+    )
+
+    backend = OpenAICompatibleAgentBackend()
+    executor = AgentStageExecutor(backend)
+    engine = StageExecutionEngine(HeadlessRuntime(), executor)
+
+The backend executes only tool functions passed by `AgentStageExecutor`,
+validates model arguments against each tool's JSON schema, enforces a bounded
+tool-call/turn count, and validates every returned artifact against the
+canonical `schemas/artifacts/*.schema.json` contract. It fails closed on
+unauthorized tools, malformed arguments, missing artifacts, and schema errors.
+The current adapter uses non-streaming chat completions; provider-specific
+features are intentionally not required.
+
 ## Approval rules
 
 A stage is gated when its manifest sets human_approval_default to true.
@@ -79,16 +115,16 @@ Execution begins only when a worker or caller invokes run_job.
 
 ## Deliberate limitations and next milestones
 
-This is an orchestration harness with a skill/tool-restricted agent adapter,
-not yet a concrete LLM backend. A configured AgentBackend implementation
-must be supplied by the API/worker layer. The
-current JSON store is for development and single-process use; it is not safe
-for multiple distributed workers.
+This is an orchestration harness with a concrete OpenAI-compatible model
+backend and a skill/tool-restricted agent adapter. Provider credentials and
+model configuration must be supplied by the worker environment. The current
+JSON store is for development and single-process use; it is not safe for
+multiple distributed workers.
 
 Next milestones:
 
-1. Implement a concrete AgentBackend that performs model inference, tool-call
-   execution, bounded retries, and schema-valid artifact generation.
+1. Add bounded retries, per-job model/cost budgets, and provider-specific
+   capability negotiation around the concrete OpenAI-compatible backend.
 2. Add PostgreSQL persistence, Redis dispatch, worker leases/heartbeats,
    bounded retries, and safe cancellation.
 3. Expose authenticated, versioned HTTP endpoints for submit, status, approval,
@@ -97,4 +133,4 @@ Next milestones:
 5. Add end-to-end pipeline tests that produce and render a real short video.
 
 This milestone does not yet run the full OpenMontage creative pipeline
-end-to-end or render a video.\n
+end-to-end or render a video.
