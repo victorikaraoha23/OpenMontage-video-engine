@@ -108,7 +108,7 @@ def create_app(
         )
 
     if runtime is None:
-        runtime = HeadlessRuntime(store=PostgresJobStore())
+        runtime = HeadlessRuntime(store=PostgresJobStore(), prepare_workspace=False)
 
     app = FastAPI(
         title="OpenMontage Runtime API",

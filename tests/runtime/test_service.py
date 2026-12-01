@@ -36,3 +36,24 @@ def test_headless_runtime_submits_and_persists_job(tmp_path, monkeypatch):
         "title": request.title,
         "pipeline_type": request.pipeline_type,
     }
+
+
+def test_headless_runtime_can_defer_workspace_creation(tmp_path, monkeypatch):
+    called = []
+    monkeypatch.setattr(
+        "runtime.service.init_project",
+        lambda *args, **kwargs: called.append((args, kwargs)),
+    )
+    runtime = HeadlessRuntime(
+        store=JsonJobStore(tmp_path / "runtime"),
+        prepare_workspace=False,
+    )
+    request = ProductionRequest(
+        job_id="job_deferred_workspace",
+        project_id="project_deferred_workspace",
+        pipeline_type="framework-smoke",
+        title="Deferred workspace",
+    )
+    record = runtime.submit(request)
+    assert record.status == JobStatus.QUEUED
+    assert called == []

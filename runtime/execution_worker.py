@@ -18,7 +18,7 @@ logger = logging.getLogger("openmontage.execution_worker")
 def build_worker() -> QueueWorker:
     """Wire the durable Neon store, PostgreSQL queue, agent, and stage engine."""
     store = PostgresJobStore()
-    runtime = HeadlessRuntime(store=store)
+    runtime = HeadlessRuntime(store=store, prepare_workspace=False)
     backend = OpenAICompatibleAgentBackend()
     engine = StageExecutionEngine(runtime, AgentStageExecutor(backend))
     queue = PostgresJobQueue(store)

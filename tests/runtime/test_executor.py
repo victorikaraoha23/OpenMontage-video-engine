@@ -373,3 +373,34 @@ def test_durable_rejection_command_fails_waiting_job(runtime_job, monkeypatch):
     assert rejected.status == JobStatus.FAILED
     assert rejected.last_error == "Revise this stage"
     assert rejected.stage_statuses["research"] == StageStatus.FAILED
+
+
+def test_engine_initializes_missing_workspace_on_worker_volume(tmp_path, monkeypatch):
+    runtime = HeadlessRuntime(
+        store=JsonJobStore(tmp_path / "jobs"),
+        prepare_workspace=False,
+    )
+    job = runtime.submit(
+        ProductionRequest(
+            job_id="job_worker_workspace",
+            project_id="project_worker_workspace",
+            pipeline_type="framework-smoke",
+            title="Worker-created workspace",
+            approval_mode="automatic",
+        )
+    )
+    projects_dir = tmp_path / "projects"
+    initialized = []
+
+    def fake_init(project_id, *, title, pipeline_type, pipeline_dir):
+        path = Path(pipeline_dir) / project_id
+        path.mkdir(parents=True, exist_ok=True)
+        initialized.append((project_id, title, pipeline_type))
+        return path
+
+    monkeypatch.setattr("runtime.executor.init_project", fake_init)
+    _patch_checkpoints(monkeypatch)
+    engine = StageExecutionEngine(runtime, FakeExecutor(), projects_dir=projects_dir)
+    result = engine.run_job(job.job_id)
+    assert initialized == [(job.project_id, job.request.title, job.request.pipeline_type)]
+    assert result.status in {JobStatus.AWAITING_APPROVAL, JobStatus.COMPLETED}

@@ -65,7 +65,6 @@ app = modal.App(APP_NAME)
 @app.function(
     image=image,
     secrets=[runtime_secret],
-    volumes={PROJECTS_MOUNT: projects_volume},
     min_containers=0,
     max_containers=5,
     scaledown_window=60,
@@ -77,9 +76,8 @@ def api():
     from runtime.api import create_app
 
     def after_submission(_job_record):
-        # The initial project marker/checkpoint is written by HeadlessRuntime.
-        # Commit it before a worker container can claim and read the job.
-        projects_volume.commit()
+        # Workspace creation is deferred to the serialized worker. The API
+        # writes only to Neon, so it never races a worker Volume commit.
         drain_job_queue.spawn()
 
     return create_app(on_job_submitted=after_submission)
@@ -98,6 +96,8 @@ def drain_job_queue() -> dict[str, int]:
     """Drain a bounded batch from Neon; leases make overlapping runs safe."""
     from runtime.execution_worker import build_worker
 
+    # Volume changes from prior containers are not visible until reload.
+    projects_volume.reload()
     worker = build_worker()
     completed = 0
     for _ in range(int(os.environ.get("OPENMONTAGE_MODAL_MAX_JOBS_PER_TICK", "4"))):
@@ -117,7 +117,6 @@ def drain_job_queue() -> dict[str, int]:
 @app.function(
     image=image,
     secrets=[runtime_secret],
-    volumes={PROJECTS_MOUNT: projects_volume},
     schedule=modal.Period(seconds=15),
     max_containers=1,
     timeout=300,

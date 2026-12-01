@@ -32,7 +32,9 @@ def test_build_worker_wires_durable_runtime_and_queue(monkeypatch):
     class Store:
         def __init__(self): calls["store"] = True
     class Runtime:
-        def __init__(self, store): calls["runtime_store"] = store
+        def __init__(self, store, **kwargs):
+            calls["runtime_store"] = store
+            calls["runtime_kwargs"] = kwargs
     class Backend:
         def __init__(self): calls["backend"] = True
     class Executor:
@@ -61,6 +63,7 @@ def test_build_worker_wires_durable_runtime_and_queue(monkeypatch):
     worker = execution_worker.build_worker()
     assert isinstance(worker, Worker)
     assert calls["runtime_store"] is not None
+    assert calls["runtime_kwargs"] == {"prepare_workspace": False}
     assert calls["queue_store"] is calls["runtime_store"]
     assert calls["kwargs"] == {
         "lease_seconds": 90,

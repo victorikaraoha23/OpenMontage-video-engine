@@ -27,6 +27,7 @@ class HeadlessRuntime:
         store: JobStore | None = None,
         *,
         runtime_dir: Path | str | None = None,
+        prepare_workspace: bool = True,
     ) -> None:
         if store is not None and runtime_dir is not None:
             raise ValueError("Pass either store or runtime_dir, not both")
@@ -36,6 +37,7 @@ class HeadlessRuntime:
             )
             store = JsonJobStore(root)
         self.store = store
+        self.prepare_workspace = prepare_workspace
 
     def submit(self, request: ProductionRequest | dict[str, Any]) -> JobRecord:
         """Validate a request, prepare its workspace, and persist the job."""
@@ -47,13 +49,14 @@ class HeadlessRuntime:
 
         plan = build_execution_plan(request.pipeline_type)
 
-        # Reuse OpenMontage's canonical project layout and marker file so
-        # existing tools and Backlot observe the same project workspace.
-        init_project(
-            request.project_id,
-            title=request.title,
-            pipeline_type=request.pipeline_type,
-        )
+        # Local/single-process callers prepare immediately. Cloud API callers
+        # can defer filesystem work to the single serialized execution worker.
+        if self.prepare_workspace:
+            init_project(
+                request.project_id,
+                title=request.title,
+                pipeline_type=request.pipeline_type,
+            )
 
         now = datetime.now(timezone.utc)
         record = JobRecord(

@@ -4,14 +4,15 @@
 
 Modal hosts the OpenMontage compute plane. Neon PostgreSQL remains the durable
 system of record for jobs, queue leases, commands, approvals and webhook
-outbox events. The API and workers are stateless apart from project files,
-which live on a dedicated Modal Volume. No Redis or Upstash database is used.
+outbox events. The API writes only to Neon. Project files live on a dedicated
+Modal Volume accessed exclusively by the serialized execution worker. No Redis
+or Upstash database is used.
 
 ## Services
 
 | Modal function | Responsibility | Scaling |
 |---|---|---|
-| `api` | Existing authenticated FastAPI `/v1/*` API | Scale to zero; up to 5 containers |
+| `api` | Existing authenticated FastAPI `/v1/*` API; writes job state to Neon only | Scale to zero; up to 5 containers |
 | `drain_job_queue` | Claim and execute queued jobs from Neon | Scheduled every 15 seconds; one container; bounded batch |
 | `deliver_webhooks` | Deliver signed webhook outbox events | Scheduled every 15 seconds; one container; bounded batch |
 
@@ -23,8 +24,10 @@ long-running jobs keep their queue lease renewed by the existing worker.
 ## Storage model
 
 `OPENMONTAGE_PROJECTS_DIR` points at `/mnt/openmontage-projects`, backed by the
-`openmontage-projects` Modal Volume. This is required because checkpoints,
-project assets and intermediate/final render files are filesystem-based.
+`openmontage-projects` Modal Volume. Only the execution worker mounts this Volume.
+The API defers workspace creation until a worker claims the job, so API requests
+never write to the Volume while a render is running. Checkpoints, project assets
+and intermediate/final render files remain filesystem-based.
 Do not treat a container's writable layer as durable storage. Volume-backed
 render output is durable across container restarts, but it is not yet a
 customer-facing media-delivery system. A later media-storage step should add
@@ -84,7 +87,11 @@ must be the dedicated OpenMontage database, not another project's database.
 - Current artifact records may contain local filesystem paths. A durable media
   delivery contract (private object storage, retention, signed URLs) remains a
   required production milestone before n8n can consume MP4s reliably.
-- Modal Volume commit/visibility behavior must be tested for concurrent project
-  writes and cross-container reads before enabling multi-worker rendering.
+- The execution worker is deliberately capped at one Modal container because
+  the project workspace is filesystem-oriented. Each worker invocation reloads
+  the Volume before reading and commits after each processed job. The API and
+  webhook dispatcher do not mount the Volume. Do not raise worker concurrency
+  until project-level locking or per-job isolated workspaces and Volume commit
+  behavior have been validated.
 - CPU/GPU allocation should be selected per renderer/tool stage after the first
   real MP4 render and measured workload; do not reserve GPUs for every job.

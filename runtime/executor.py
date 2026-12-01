@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol
 
-from lib.checkpoint import read_checkpoint, write_checkpoint
+from lib.checkpoint import init_project, read_checkpoint, write_checkpoint
 from lib.paths import PROJECTS_DIR, REPO_ROOT
 from lib.pipeline_loader import load_pipeline
 from runtime.models import JobRecord, JobStatus, StagePlan, StageStatus
@@ -175,8 +175,13 @@ class StageExecutionEngine:
             manifest = load_pipeline(job.request.pipeline_type)
             project_dir = self.projects_dir / job.project_id
             if not project_dir.is_dir():
-                raise StageExecutionError(
-                    f"Project workspace does not exist: {project_dir}"
+                # Cloud API submission persists only the job in Neon. The
+                # serialized worker creates the workspace on its mounted
+                # volume, avoiding concurrent API/worker volume writers.
+                init_project(
+                    job.project_id, title=job.request.title,
+                    pipeline_type=job.request.pipeline_type,
+                    pipeline_dir=self.projects_dir,
                 )
 
             artifacts = self._completed_artifacts(job)
