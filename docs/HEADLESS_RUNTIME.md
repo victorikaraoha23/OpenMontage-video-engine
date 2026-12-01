@@ -418,3 +418,17 @@ deduplicate by X-OpenMontage-Event-Id in durable storage -> route on
 X-OpenMontage-Event -> continue the relevant workflow. Do not treat webhook
 arrival order as a guarantee; compare the job revision field and ignore
 older revisions if events arrive out of order.
+
+### Operational visibility and safe smoke testing
+
+The webhook worker emits batch counts (claimed, delivered, retried, and dead-lettered)
+and startup/shutdown messages. On unexpected iteration failures it logs only the
+exception class, not exception text, request bodies, destination URLs, signatures,
+or credentials. Set `OPENMONTAGE_LOG_LEVEL` to adjust verbosity. Missing database
+or webhook configuration fails at startup rather than silently running without
+notifications.
+
+Before connecting n8n, validate delivery against a controlled HTTPS receiver and
+verify the signature over the raw request bytes. Confirm that a 2xx response is
+acknowledged, a non-2xx response is retried, and duplicate event IDs are handled
+idempotently by the receiver. Do not disable TLS verification for this test.
