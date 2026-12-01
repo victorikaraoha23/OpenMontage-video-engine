@@ -21,6 +21,8 @@ and checkpoint governance remain the production source of truth.
 - Sequential stage orchestration through an injected StageExecutor adapter.
 - AgentStageExecutor skill loading and manifest-scoped tool exposure for a future model backend.
 - Manifest-declared required input and output artifact checks.
+- Persisted per-stage attempt counters and failure classification in failed checkpoints.
+- Bounded retries for transient model-provider network failures, HTTP 429, and HTTP 5xx responses; permanent 4xx errors fail immediately. Tool execution is not automatically retried.
 - Canonical checkpoint writes, job-specific checkpoint recovery, and persisted lifecycle transitions.
 - Manifest approval gates, optional human review for every stage, approval/resume, and rejection handling.
 
@@ -73,7 +75,17 @@ tool-call/turn count, and validates every returned artifact against the
 canonical `schemas/artifacts/*.schema.json` contract. It fails closed on
 unauthorized tools, malformed arguments, missing artifacts, and schema errors.
 The current adapter uses non-streaming chat completions; provider-specific
-features are intentionally not required.
+features are intentionally not required. Provider inference retries default to
+two retries with exponential backoff. Each stage also has a 900-second
+cooperative execution budget by default (configurable with max_stage_seconds);
+the backend checks the deadline between model turns and after tool calls, and
+passes the remaining time to provider requests. A synchronous tool already in
+progress cannot be forcibly interrupted by this in-process adapter. Retries
+apply only to inference requests
+(network failures, HTTP 429, and HTTP 5xx), never to tool execution; this avoids
+repeating potentially non-idempotent external actions. Set max_retries=0 to
+disable retries when constructing the backend. Each stage attempt is persisted
+before execution and recorded in its checkpoint metadata for audit/recovery.
 
 ## Approval rules
 
@@ -123,10 +135,9 @@ multiple distributed workers.
 
 Next milestones:
 
-1. Add bounded retries, per-job model/cost budgets, and provider-specific
-   capability negotiation around the concrete OpenAI-compatible backend.
+1. Add per-job model/cost budgets and provider-specific capability negotiation.
 2. Add PostgreSQL persistence, Redis dispatch, worker leases/heartbeats,
-   bounded retries, and safe cancellation.
+   and safe cancellation.
 3. Expose authenticated, versioned HTTP endpoints for submit, status, approval,
    and cancellation.
 4. Add signed progress/completion webhooks for n8n.
